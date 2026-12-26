@@ -25,6 +25,9 @@ const SPEED_META: Record<Speed, { label: string; hint: string; delay: number; ba
   fast: { label: 'Fast', hint: 'One ball at a time, very quick', delay: 240, ballMs: 220 },
 };
 
+/** Extra pause after a wicket so the fall of wicket sinks in, in milliseconds. */
+const WICKET_HOLD: Record<Speed, number> = { slow: 2100, normal: 1650, fast: 900 };
+
 /** Pause between innings, in milliseconds. */
 const BREAK_MS = 2800;
 
@@ -389,6 +392,23 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     return consumed.slice(-70).reverse();
   }, [timeline, safeCursor]);
 
+  // ---- Incoming batter after the latest wicket (walks in during the wicket pause)
+  const incomingBatter = useMemo<string | null>(() => {
+    if (safeCursor <= 0 || !snapshot) return null;
+    const item = timeline[safeCursor - 1];
+    if (!item || !item.event.isWicket) return null;
+    const seq = inningsSeq.find((s) => s.seqIdx === item.seqIdx);
+    if (!seq) return null;
+    const seen = new Set<string>();
+    for (let i = 0; i < item.evIdx; i++) {
+      seen.add(seq.inn.balls[i].batterId);
+      seen.add(seq.inn.balls[i].nonStrikerId);
+    }
+    const dismissed = item.event.dismissedId;
+    const candidate = [snapshot.strikerId, snapshot.nonStrikerId].find((id) => id && id !== dismissed && !seen.has(id));
+    return candidate ?? null;
+  }, [timeline, inningsSeq, safeCursor, snapshot]);
+
   // ---- Over-by-over progression (regulation innings)
   const chartData = useMemo(() => {
     if (!result || !snapshot) return [];
@@ -439,7 +459,8 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
       setPlaying(false);
       return;
     }
-    const delay = SPEED_META[speed].delay;
+    const prevEv = safeCursor > 0 ? timeline[safeCursor - 1]?.event ?? null : null;
+    const delay = SPEED_META[speed].delay + (prevEv?.isWicket ? WICKET_HOLD[speed] : 0);
     const id = window.setTimeout(() => {
       const next = Math.min(total, safeCursor + 1);
       const items = timeline.slice(safeCursor, next);
@@ -652,6 +673,8 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const strikerName = playerName(strikerId, snapshot.innings.batting[0]?.name ?? 'Batter');
   const nonStrikerName = playerName(nonStrikerId, snapshot.innings.batting[1]?.name ?? 'Batter');
   const maxPerBowler = result.format === '5v5' ? 2 : 4;
+  const maxWickets = Math.max(0, snapshot.innings.batting.length - 1);
+  const wicketsInHand = Math.max(0, maxWickets - snapshot.wickets);
 
   // Batting rows: every batter who has batted so far plus the current pair.
   const battingRows = snapshot.innings.batting
@@ -697,6 +720,13 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const boundaryRuns = outcomeEvent && !outcomeEvent.isWicket && (outcomeEvent.runsBat === 6 || outcomeEvent.runsBat === 4) ? outcomeEvent.runsBat : 0;
   const runningRuns = outcomeEvent && !outcomeEvent.isWicket && outcomeEvent.runsBat >= 1 && outcomeEvent.runsBat <= 3 ? outcomeEvent.runsBat : 0;
   const animSec = SPEED_META[speed].ballMs / 1000;
+  // Wicket balls play in slow motion so the wicket animation is easy to see.
+  const wicketSlow = isWicketStep ? 1.5 : 1;
+  const prevEvent = safeCursor > 0 ? timeline[safeCursor - 1]?.event ?? null : null;
+  const wicketHold = playing && !finished && inningBreak === null && !showResult && !!prevEvent?.isWicket;
+  const dismissedSt = wicketHold && prevEvent?.dismissedId ? live.batters.get(prevEvent.dismissedId) ?? null : null;
+  const dismissedCard = wicketHold && prevEvent?.dismissedId ? snapshot.innings.batting.find((b) => b.playerId === prevEvent.dismissedId) ?? null : null;
+  const incomingName = wicketHold && incomingBatter ? playerName(incomingBatter) : null;
   const isContact = !!outcomeEvent && !outcomeEvent.isWicket && outcomeEvent.extraType !== 'wide';
   const swing = !!lastStep && isContact;
   const swingAngles = boundaryRuns > 0 ? [-22, 28, 82, 30, 0] : outcomeEvent && outcomeEvent.runsBat > 0 ? [-18, 22, 62, 18, 0] : [-10, 14, 6, 0];
@@ -860,7 +890,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   <motion.g
                     key={`stumps-${lastStep?.key ?? 0}`}
                     animate={isWicketStep ? { rotate: [0, -14, 10, -6, 0] } : { rotate: 0 }}
-                    transition={{ duration: animSec * 0.8 }}
+                    transition={{ duration: animSec * 0.8 * wicketSlow }}
                     style={{ transformOrigin: '240px 74px' }}
                   >
                     {[236.5, 240, 243.5].map((x) => (
@@ -872,7 +902,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     <rect key={`b${x}`} x={x} y="122" width="1.4" height="8" fill="#f8fafc" />
                   ))}
                   {isWicketStep && lastStep && (
-                    <motion.g key={`bails-${lastStep.key}`} initial={{ opacity: 1, x: 0, y: 0 }} animate={{ opacity: 0, x: 16, y: -12 }} transition={{ duration: animSec * 0.85, ease: 'easeOut' }}>
+                    <motion.g key={`bails-${lastStep.key}`} initial={{ opacity: 1, x: 0, y: 0 }} animate={{ opacity: 0, x: 16, y: -12 }} transition={{ duration: animSec * 0.85 * wicketSlow, ease: 'easeOut' }}>
                       <rect x="235.5" y="66.6" width="4.5" height="1.6" fill="#f8fafc" />
                     </motion.g>
                   )}
@@ -884,7 +914,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   <StickFigure x={240} y={57} color={bowlColor} keeper scale={0.82} />
 
                   {/* Non-striker with bat */}
-                  <g transform="translate(226 128)">
+                  <g transform="translate(226 128)" opacity={wicketHold && incomingBatter && incomingBatter === nonStrikerId ? 0 : 1}>
                     <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
                     <line x1="-1" y1="-6.8" x2="-3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
                     <line x1="1" y1="-6.8" x2="3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
@@ -898,7 +928,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   </g>
 
                   {/* Striker with bat: swings on contact */}
-                  <g transform="translate(253 84)">
+                  <g transform="translate(253 84)" opacity={wicketHold && incomingBatter && incomingBatter === strikerId ? 0 : 1}>
                     <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
                     <line x1="-1" y1="-6.8" x2="-3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
                     <line x1="1" y1="-6.8" x2="3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
@@ -920,6 +950,34 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       </motion.g>
                     </g>
                   </g>
+
+                  {/* New batter walks in from the boundary during the wicket pause */}
+                  {wicketHold && prevEvent && incomingBatter && (() => {
+                    const toStriker = incomingBatter === strikerId;
+                    const tx = toStriker ? 253 : 226;
+                    const ty = toStriker ? 84 : 128;
+                    return (
+                      <motion.g
+                        key={`walkin-${prevEvent.over}-${prevEvent.ballInOver}-${prevEvent.dismissedId ?? ''}`}
+                        initial={{ x: -150, y: 26, opacity: 0 }}
+                        animate={{ x: 0, y: 0, opacity: 1 }}
+                        transition={{ duration: 1.3, ease: 'easeOut' }}
+                      >
+                        <g transform={`translate(${tx} ${ty})`}>
+                          <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
+                          <line x1="-1" y1="-6.8" x2="-3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                          <line x1="1" y1="-6.8" x2="3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                          <line x1="0" y1="-12.6" x2="0" y2="-6.8" stroke={battColor} strokeWidth="3.3" strokeLinecap="round" />
+                          <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
+                          <path d="M -2.2 -15.4 Q 0 -18.2 2.2 -15.4" fill="none" stroke={battColor} strokeWidth="1.5" strokeLinecap="round" />
+                          <g transform="translate(3.2 -10.8)">
+                            <line x1="0" y1="0" x2="0" y2="3.4" stroke="#334155" strokeWidth="1.2" strokeLinecap="round" />
+                            <rect x="-1.7" y="3.2" width="3.4" height="7" rx="0.9" fill="#e7c98f" stroke="#a9824a" strokeWidth="0.35" />
+                          </g>
+                        </g>
+                      </motion.g>
+                    );
+                  })()}
 
                   {/* Bowler runs in from the bottom crease */}
                   <motion.g
@@ -968,7 +1026,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       key={`ball-${lastStep.key}`}
                       initial={{ cx: flight.xs[0], cy: flight.ys[0], r: flight.rs[0], opacity: 0 }}
                       animate={{ cx: flight.xs, cy: flight.ys, r: flight.rs, opacity: flight.os }}
-                      transition={{ duration: animSec * 1.15, times: flight.times, ease: 'easeOut' }}
+                      transition={{ duration: animSec * 1.15 * wicketSlow, times: flight.times, ease: 'easeOut' }}
                       fill="#ef4444"
                       stroke="#fecaca"
                       strokeWidth="0.8"
@@ -992,13 +1050,17 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
 
                   {/* Player labels */}
                   <g fontFamily="ui-sans-serif, system-ui, sans-serif" textAnchor="middle" pointerEvents="none">
-                    <text x="253" y="58.5" fontSize="6" fontWeight="700" fill="#ffffff" stroke="#07110d" strokeWidth="2" paintOrder="stroke">
-                      {shortLabel(strikerName)} *
-                    </text>
-                    <text x="253" y="64.5" fontSize="4.6" fontWeight="600" fill="#a7f3d0" stroke="#07110d" strokeWidth="1.8" paintOrder="stroke">
-                      on strike
-                    </text>
-                    {nonStrikerId && (
+                    {!(wicketHold && incomingBatter === strikerId) && (
+                      <>
+                        <text x="253" y="58.5" fontSize="6" fontWeight="700" fill="#ffffff" stroke="#07110d" strokeWidth="2" paintOrder="stroke">
+                          {shortLabel(strikerName)} *
+                        </text>
+                        <text x="253" y="64.5" fontSize="4.6" fontWeight="600" fill="#a7f3d0" stroke="#07110d" strokeWidth="1.8" paintOrder="stroke">
+                          on strike
+                        </text>
+                      </>
+                    )}
+                    {nonStrikerId && !(wicketHold && incomingBatter === nonStrikerId) && (
                       <text x="226" y="104.5" fontSize="5.6" fontWeight="600" fill="#e2e8f0" stroke="#07110d" strokeWidth="2" paintOrder="stroke">
                         {shortLabel(nonStrikerName)}
                       </text>
@@ -1044,6 +1106,50 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       className={`pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md border px-3 py-1 text-xs font-bold uppercase tracking-wide ${highlightTone}`}
                     >
                       {highlight.text}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Fall-of-wicket card: shows the outgoing batter, the new batter and the pair at the crease */}
+                <AnimatePresence>
+                  {wicketHold && prevEvent?.dismissedId && dismissedSt && (
+                    <motion.div
+                      key={`wkt-${prevEvent.over}-${prevEvent.ballInOver}-${prevEvent.dismissedId}`}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.3, delay: 0.35 }}
+                      className="pointer-events-none absolute inset-x-2 bottom-2 z-[5] rounded-lg border border-rose-400/25 bg-ink-950/90 p-2.5 text-xs shadow-lg sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-11 sm:w-[240px]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-300">
+                          Wicket · {snapshot.wickets}/{maxWickets}
+                        </p>
+                        <p className="text-[10px] tabular-nums text-slate-500">
+                          {prevEvent.over}.{prevEvent.ballInOver}
+                        </p>
+                      </div>
+                      <div className="mt-1 flex items-baseline justify-between gap-2">
+                        <p className="truncate font-semibold text-white">{playerName(prevEvent.dismissedId)}</p>
+                        <p className="shrink-0 font-bold tabular-nums text-white">
+                          {dismissedSt.runs} <span className="text-[10px] font-normal text-slate-400">({dismissedSt.balls}b)</span>
+                        </p>
+                      </div>
+                      <p className="truncate text-[11px] text-slate-400">
+                        {dismissedCard?.dismissal ?? ''} · {runsWord(dismissedSt.fours, 'four')} · {runsWord(dismissedSt.sixes, 'six')}
+                      </p>
+                      {incomingName ? (
+                        <p className="mt-1.5 border-t border-white/10 pt-1.5 text-[11px] text-emerald-200">
+                          <span className="text-slate-400">New batter: </span>
+                          <span className="font-semibold">{incomingName}</span> <span className="text-slate-500">({playerRole(incomingBatter)})</span>
+                        </p>
+                      ) : (
+                        <p className="mt-1.5 border-t border-white/10 pt-1.5 text-[11px] text-rose-200">All out.</p>
+                      )}
+                      <p className="mt-1 border-t border-white/10 pt-1 text-[10px] text-slate-400">
+                        At crease: {shortLabel(strikerName)} {striker?.runs ?? 0} ({striker?.balls ?? 0}b)
+                        {nonStrikerId ? ` · ${shortLabel(nonStrikerName)} ${nonStriker?.runs ?? 0} (${nonStriker?.balls ?? 0}b)` : ''}
+                      </p>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -1145,7 +1251,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       ) : (
                         <>
                           Need <span className="font-semibold text-white">{need}</span> {need === 1 ? 'run' : 'runs'} from <span className="font-semibold text-white">{ballsLeft}</span> {ballsLeft === 1 ? 'ball' : 'balls'} ·{' '}
-                          {snapshot.wickets} {snapshot.wickets === 1 ? 'wicket' : 'wickets'} in hand
+                          {wicketsInHand} {wicketsInHand === 1 ? 'wicket' : 'wickets'} in hand
                         </>
                       )
                     ) : (
