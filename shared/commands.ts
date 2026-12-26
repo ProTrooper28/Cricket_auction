@@ -31,7 +31,7 @@ import {
   bidderMaxBid,
 } from './bidding.ts';
 import { MIN_BASE_PRICE, clamp, oversForFormat, squadSize } from './format.ts';
-import { SAMPLE_PLAYERS, auctionOrder, makeReplacementPlayer, randomPool } from './catalog.ts';
+import { SAMPLE_PLAYERS, auctionOrder, makeReplacementPlayer, mulberry32, randomPool } from './catalog.ts';
 import { simulateMatch, updateFormFromMatch } from './simulation.ts';
 import {
   aggregatePlayerStats,
@@ -506,6 +506,8 @@ function availableForTeam(state: RoomState, franchiseId: string, role: Role | nu
 function autoCompleteSquads(state: RoomState, now: number): number {
   const size = squadSize(state.settings.format);
   let added = 0;
+  // Random pick among eligible players, so auto-completed teams do not always get the best leftover.
+  const pickRng = mulberry32((now ^ (state.version * 7919) ^ (state.code.length * 104729)) >>> 0);
   const pickedAll = (): Set<string> => {
     const picked = new Set<string>();
     for (const picks of Object.values(state.squads)) for (const p of picks) picked.add(p.playerId);
@@ -526,7 +528,7 @@ function autoCompleteSquads(state: RoomState, now: number): number {
       }
 
       const candidates = availableForTeam(state, f.id, role);
-      let chosen: Player | null = candidates[0] ?? null;
+      let chosen: Player | null = candidates.length > 0 ? candidates[Math.floor(pickRng() * candidates.length)] : null;
       let price = chosen?.basePrice ?? MIN_BASE_PRICE;
 
       if (!chosen) {

@@ -222,7 +222,7 @@ function hash32(str: string): number {
   return h >>> 0;
 }
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -400,37 +400,173 @@ function buildPlayer(seq: number, entry: Entry): Player {
   };
 }
 
+const DEPTH_PLAY_STYLES: Record<Role, string[]> = {
+  BAT: ['Balanced', 'Aggressive', 'Defensive', 'Anchor', 'Finisher'],
+  BOWL: ['Line and Length', 'Swing Control', 'Fast-medium', 'Off-spin Control', 'Cutters'],
+  AR: ['Balanced', 'Aggressive', 'Finisher', 'Off-spin Control'],
+  WK: ['Balanced', 'Aggressive Opener', 'Defensive Keeper'],
+};
+
+/**
+ * Academy and depth players. They are weaker than the stars and some are badly
+ * out of form, so the pool always has cheap picks and risky picks.
+ */
+function buildDepthPlayer(seq: number, role: Role, slot: number, usedNames: Set<string>): Player {
+  const rng = mulberry32(hash32(`depth:${seq}:${role}:${slot}`));
+  // Every fifth player is a talented name in poor form; every next one is a solid pro; the rest are raw.
+  const outOfForm = slot % 5 === 0;
+  const solid = slot % 5 === 1;
+  let overall: number;
+  let form: number;
+  if (outOfForm) {
+    overall = 68 + Math.floor(rng() * 12);
+    form = 38 + Math.floor(rng() * 20);
+  } else if (solid) {
+    overall = 66 + Math.floor(rng() * 10);
+    form = 66 + Math.floor(rng() * 22);
+  } else {
+    overall = 50 + Math.floor(rng() * 17);
+    form = 42 + Math.floor(rng() * 34);
+  }
+  let first = IN_FIRST[(slot * 7 + 11) % IN_FIRST.length];
+  let last = IN_LAST[(slot * 13 + 7) % IN_LAST.length];
+  let bump = 0;
+  while (usedNames.has(`${first} ${last}`)) {
+    bump++;
+    last = IN_LAST[(slot * 13 + 7 + bump * 3) % IN_LAST.length];
+  }
+  const name = `${first} ${last}`;
+  usedNames.add(name);
+
+  let batting: number;
+  let bowling: number;
+  let power: number;
+  let rotation: number;
+  let pace: number;
+  let spin: number;
+  let fielding: number;
+  let keeping: number;
+  let consistency: number;
+  if (role === 'BAT') {
+    batting = overall + 1;
+    power = overall - 4;
+    rotation = overall - 2;
+    consistency = overall - 3;
+    bowling = 22;
+    pace = 22;
+    spin = 22;
+    keeping = 22;
+    fielding = overall - 7;
+  } else if (role === 'WK') {
+    batting = overall + 1;
+    power = overall - 4;
+    rotation = overall - 1;
+    consistency = overall - 2;
+    bowling = 22;
+    pace = 22;
+    spin = 22;
+    keeping = 76 + Math.floor(rng() * 10);
+    fielding = overall - 3;
+  } else if (role === 'AR') {
+    batting = overall - 3;
+    bowling = overall - 2;
+    power = overall;
+    rotation = overall - 5;
+    consistency = overall - 2;
+    fielding = overall - 6;
+    keeping = 24;
+    if (rng() < 0.5) {
+      spin = overall + 1;
+      pace = 26;
+    } else {
+      pace = overall + 1;
+      spin = 26;
+    }
+  } else {
+    batting = overall - 25;
+    power = overall - 24;
+    rotation = overall - 26;
+    consistency = overall - 2;
+    bowling = overall + 1;
+    fielding = overall - 11;
+    keeping = 22;
+    if (rng() < 0.45) {
+      spin = overall + 2;
+      pace = 26;
+    } else {
+      pace = overall + 2;
+      spin = 24;
+    }
+  }
+  const isSpin = rng() < 0.45;
+  const styles = DEPTH_PLAY_STYLES[role];
+  const tier = tierFor(overall);
+  return {
+    id: `d_${String(seq).padStart(3, '0')}`,
+    name,
+    country: 'India',
+    nationality: 'India',
+    battingStyle: rng() < 0.25 ? 'Left-hand bat' : 'Right-hand bat',
+    bowlingStyle: role === 'BOWL' || role === 'AR' ? (isSpin ? 'Right-arm offbreak' : 'Right-arm medium-fast') : 'Does not bowl',
+    primaryRole: role,
+    secondaryRole: role === 'AR' || role === 'WK' ? 'BAT' : null,
+    category: CATEGORY[role],
+    overall,
+    batting: clampRating(batting),
+    bowling: clampRating(bowling),
+    power: clampRating(power),
+    rotation: clampRating(rotation),
+    pace: clampRating(pace),
+    spin: clampRating(spin),
+    fielding: clampRating(fielding),
+    keeping: clampRating(keeping),
+    consistency: clampRating(consistency),
+    form: clampRating(form),
+    experience: clampRating(35 + rng() * 35),
+    basePrice: overall < 67 ? 20 : baseFor(tier),
+    tier,
+    playStyle: styles[Math.floor(rng() * styles.length)],
+    isSample: true,
+    portrait: Math.floor(rng() * 8),
+  };
+}
+
 function buildCatalog(): Player[] {
-  return ROSTER.map((entry, index) => buildPlayer(index + 1, entry));
+  const stars = ROSTER.map((entry, index) => buildPlayer(index + 1, entry));
+  const usedNames = new Set(stars.map((p) => p.name));
+  const depthRoles: Role[] = [
+    ...Array.from({ length: 18 }, () => 'BAT' as Role),
+    ...Array.from({ length: 16 }, () => 'BOWL' as Role),
+    ...Array.from({ length: 12 }, () => 'AR' as Role),
+    ...Array.from({ length: 8 }, () => 'WK' as Role),
+  ];
+  const depth = depthRoles.map((role, i) => buildDepthPlayer(i + 1, role, i, usedNames));
+  return [...stars, ...depth];
 }
 
 export const SAMPLE_PLAYERS: Player[] = buildCatalog();
 
-/** Stable pool order for the auction: marquee first, then a seeded shuffle inside tiers. */
+/** Seeded random order for the auction: stars and lesser names arrive in any order. */
 export function auctionOrder(players: Player[], seed: number): Player[] {
   const rng = mulberry32(seed);
-  const tierRank: Record<string, number> = { Marquee: 0, Platinum: 1, Gold: 2, Silver: 3, Emerging: 4 };
-  const sorted = [...players].sort((a, b) => {
-    if (tierRank[a.tier] !== tierRank[b.tier]) return tierRank[a.tier] - tierRank[b.tier];
-    if (b.overall !== a.overall) return b.overall - a.overall;
-    return a.id.localeCompare(b.id);
-  });
-  // Shuffle inside sliding blocks of five so each block is star-studded but not predictable.
-  const out: Player[] = [];
-  for (let i = 0; i < sorted.length; i += 5) {
-    const block = sorted.slice(i, i + 5);
-    for (let j = block.length - 1; j > 0; j--) {
-      const k = Math.floor(rng() * (j + 1));
-      [block[j], block[k]] = [block[k], block[j]];
-    }
-    out.push(...block);
+  const out = [...players];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
 }
 
-/** Pick a random but role-balanced pool for the given format and team count. */
+/** Pick a random but role-balanced pool with a mix of stars, role players and weak or out-of-form names. */
 export function randomPool(roster: Player[], teamCount: number, format: '5v5' | '11v11', seed = Date.now()): string[] {
   const rng = mulberry32(seed);
+  const shuffle = <T,>(arr: T[]): T[] => {
+    for (let j = arr.length - 1; j > 0; j--) {
+      const k = Math.floor(rng() * (j + 1));
+      [arr[j], arr[k]] = [arr[k], arr[j]];
+    }
+    return arr;
+  };
   const wanted = format === '5v5'
     ? Math.min(roster.length, Math.max(26, teamCount * 6 + 8))
     : Math.min(roster.length, Math.max(48, Math.min(roster.length, teamCount * 12 + 12)));
@@ -438,28 +574,43 @@ export function randomPool(roster: Player[], teamCount: number, format: '5v5' | 
     ? { BAT: teamCount * 2, BOWL: teamCount * 2, AR: teamCount * 2, WK: teamCount * 2 }
     : { BAT: teamCount * 5, BOWL: teamCount * 4, AR: teamCount * 3, WK: teamCount * 2 };
 
+  // Out-of-form players count below their rating, so a cold star can slip into the value group.
+  const bandOf = (p: Player): 'elite' | 'mid' | 'low' => {
+    const effective = p.overall - (p.form < 60 ? 10 : p.form < 68 ? 5 : 0);
+    return effective >= 82 ? 'elite' : effective >= 67 ? 'mid' : 'low';
+  };
+
   const chosen = new Set<string>();
   for (const role of ['WK', 'AR', 'BOWL', 'BAT'] as Role[]) {
-    const rolePlayers = roster.filter((p) => p.primaryRole === role);
-    // Mix elite and value picks.
-    const shuffled = [...rolePlayers];
-    for (let j = shuffled.length - 1; j > 0; j--) {
-      const k = Math.floor(rng() * (j + 1));
-      [shuffled[j], shuffled[k]] = [shuffled[k], shuffled[j]];
+    const rolePlayers = shuffle(roster.filter((p) => p.primaryRole === role));
+    const need = roleMinimum[role];
+    // Each role gets roughly 20% stars, 34% solid players and 46% cheap / out-of-form picks.
+    const eliteQuota = Math.max(1, Math.round(need * 0.2));
+    const midQuota = Math.max(1, Math.round(need * 0.34));
+    const quotas: Record<'elite' | 'mid' | 'low', number> = {
+      elite: eliteQuota,
+      mid: midQuota,
+      low: Math.max(0, need - eliteQuota - midQuota),
+    };
+    for (const band of ['elite', 'mid', 'low'] as const) {
+      let taken = 0;
+      for (const p of rolePlayers) {
+        if (taken >= quotas[band]) break;
+        if (chosen.has(p.id) || bandOf(p) !== band) continue;
+        chosen.add(p.id);
+        taken++;
+      }
     }
-    const elite = [...rolePlayers].sort((a, b) => b.overall - a.overall).slice(0, Math.max(2, Math.ceil(roleMinimum[role] / 3)));
-    for (const p of elite) chosen.add(p.id);
-    for (const p of shuffled) {
-      if (rolePlayers.filter((x) => chosen.has(x.id)).length >= roleMinimum[role]) break;
+    let roleCount = rolePlayers.filter((p) => chosen.has(p.id)).length;
+    for (const p of rolePlayers) {
+      if (roleCount >= need) break;
+      if (chosen.has(p.id)) continue;
       chosen.add(p.id);
+      roleCount++;
     }
   }
-  // Fill remaining slots with a shuffled mix, then order by tier for presentation.
-  const rest = roster.filter((p) => !chosen.has(p.id));
-  for (let j = rest.length - 1; j > 0; j--) {
-    const k = Math.floor(rng() * (j + 1));
-    [rest[j], rest[k]] = [rest[k], rest[j]];
-  }
+  // Fill remaining slots with a fully random mix from everyone left.
+  const rest = shuffle(roster.filter((p) => !chosen.has(p.id)));
   for (const p of rest) {
     if (chosen.size >= wanted) break;
     chosen.add(p.id);
@@ -493,8 +644,8 @@ export function makeReplacementPlayer(seq: number, role: Role, basePrice: number
     spin: clampRating(role === 'BOWL' || role === 'AR' ? 55 : 36),
     fielding: clampRating(overall + 2),
     keeping: role === 'WK' ? 82 : 30,
-    form: clampRating(58 + rng() * 20),
-    consistency: clampRating(55 + rng() * 18),
+    form: clampRating(44 + rng() * 32),
+    consistency: clampRating(52 + rng() * 20),
     experience: clampRating(40 + rng() * 30),
     basePrice,
     tier: 'Emerging',
@@ -506,4 +657,4 @@ export function makeReplacementPlayer(seq: number, role: Role, basePrice: number
 }
 
 export const SAMPLE_NOTE =
-  'Player names are real cricketers. Ratings, form and styles of play are gameplay values for this arena, not official career statistics.';
+  'Star names are real cricketers. Academy and depth players are fictional. Ratings, form and styles of play are gameplay values for this arena, not official career statistics.';
