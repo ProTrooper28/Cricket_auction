@@ -1,0 +1,46 @@
+# Supabase project configuration for Cricket Auction Arena.
+# Usage:
+#   supabase link --project-ref <your-project-ref>
+#   supabase db push
+#   supabase functions deploy game
+#
+# Anonymous Sign-Ins must be enabled in Authentication → Providers so each
+# browser tab can get its own Supabase Auth session via sessionStorage.
+
+project_id = "cricket-auction-arena"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[db.migrations]
+enabled = true
+
+[realtime]
+enabled = true
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000"]
+jwt_expiry = 3600
+enable_signup = true
+enable_anonymous_sign_ins = true
+
+[auth.anonymous_users]
+enabled = true
+
+[functions.game]
+enabled = true
+verify_jwt = true
+# The Edge Function imports the shared rules engine from ../../../shared.
+# Deploy it with the Supabase CLI from the repository root:
+#   supabase functions deploy game
