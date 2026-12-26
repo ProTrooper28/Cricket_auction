@@ -25,17 +25,54 @@ const SPEED_META: Record<Speed, { label: string; hint: string; delay: number; ba
   fast: { label: 'Fast', hint: 'One ball at a time, very quick', delay: 240, ballMs: 220 },
 };
 
+/** Pause between innings, in milliseconds. */
+const BREAK_MS = 2800;
+
+// ---- Stadium drawing coordinates (SVG viewBox 480 x 200)
+const FIELD_CX = 240;
+const FIELD_CY = 100;
+const FIELD_RX = 175;
+const FIELD_RY = 70;
+const RELEASE = { x: 240, y: 134 };
+const BOUNCE = { x: 240, y: 94 };
+
 const FIELDER_SPOTS = [
-  { l: 20, t: 24 },
-  { l: 80, t: 24 },
-  { l: 10, t: 46 },
-  { l: 90, t: 46 },
-  { l: 24, t: 74 },
-  { l: 76, t: 74 },
-  { l: 36, t: 12 },
-  { l: 64, t: 12 },
-  { l: 50, t: 8 },
+  { x: 128, y: 66 },
+  { x: 180, y: 48 },
+  { x: 300, y: 48 },
+  { x: 352, y: 66 },
+  { x: 104, y: 100 },
+  { x: 376, y: 100 },
+  { x: 128, y: 138 },
+  { x: 350, y: 140 },
+  { x: 292, y: 156 },
 ];
+
+const CROWD_PALETTE = ['#f8fafc', '#fbbf24', '#f472b6', '#38bdf8', '#a3e635', '#fb923c', '#c084fc', '#94a3b8'];
+
+/** Demo crowd: fixed seats around the stands so the stadium feels full. */
+const CROWD_SEATS: { x: number; y: number; r: number; fill: string; o: number }[] = (() => {
+  const seats: { x: number; y: number; r: number; fill: string; o: number }[] = [];
+  const rings = [
+    { rx: 184, ry: 75.5, n: 70 },
+    { rx: 192, ry: 79, n: 78 },
+    { rx: 200, ry: 82.5, n: 84 },
+  ];
+  rings.forEach((ring, ri) => {
+    for (let i = 0; i < ring.n; i++) {
+      const a = (i / ring.n) * Math.PI * 2 + ri * 0.045;
+      const jitter = ((i * 37 + ri * 11) % 9) / 9 - 0.5;
+      seats.push({
+        x: FIELD_CX + Math.cos(a) * ring.rx,
+        y: FIELD_CY + Math.sin(a) * ring.ry + jitter * 1.4,
+        r: 1.35 + ((i + ri) % 3) * 0.3,
+        fill: CROWD_PALETTE[(i * 3 + ri) % CROWD_PALETTE.length],
+        o: 0.72 + ((i + ri) % 4) * 0.07,
+      });
+    }
+  });
+  return seats;
+})();
 
 interface SeqInnings {
   inn: InningsResult;
@@ -100,13 +137,73 @@ function ballTone(ev: BallEvent): string {
   return 'border-white/10 bg-white/[0.03] text-slate-400';
 }
 
-function ballTarget(ev: BallEvent): { l: number; t: number } {
-  if (ev.isWicket) return { l: 50, t: 30 };
-  if (ev.runsBat === 6) return ev.ballInOver % 2 === 0 ? { l: 80, t: 12 } : { l: 20, t: 12 };
-  if (ev.runsBat === 4) return ev.ballInOver % 2 === 0 ? { l: 91, t: 54 } : { l: 9, t: 54 };
-  if (ev.runsBat >= 2) return { l: 68, t: 62 };
-  if (ev.runsBat === 1) return { l: 32, t: 46 };
-  return { l: 50, t: 42 };
+interface Flight {
+  xs: number[];
+  ys: number[];
+  rs: number[];
+  os: number[];
+  times: number[];
+  ripple: { x: number; y: number } | null;
+}
+
+/** Ball path in field coordinates: release, pitch bounce, then the shot. */
+function buildFlight(ev: BallEvent): Flight {
+  const side = ev.ballInOver % 2 === 0 ? 1 : -1;
+  const shot = (apexX: number, apexY: number, endX: number, endY: number, ripple: { x: number; y: number } | null): Flight => {
+    const xs = [RELEASE.x, BOUNCE.x, 247, apexX, endX];
+    const ys = [RELEASE.y, BOUNCE.y, 84, apexY, endY];
+    return {
+      xs,
+      ys,
+      rs: [1.4, 1.8, 2.1, 2.4, 2.0],
+      os: [1, 1, 1, 1, 0.9],
+      times: [0, 0.34, 0.5, 0.78, 1],
+      ripple,
+    };
+  };
+  if (ev.isWicket) {
+    return { xs: [RELEASE.x, BOUNCE.x, 240], ys: [RELEASE.y, BOUNCE.y, 73], rs: [1.4, 1.9, 2.2], os: [1, 1, 1], times: [0, 0.55, 1], ripple: null };
+  }
+  if (ev.runsBat === 6) {
+    return shot(240 + side * 110, -8, 240 + side * 232, 18, { x: 240 + side * 142, y: 58 });
+  }
+  if (ev.runsBat === 4) {
+    return shot(240 + side * 120, 68, 240 + side * 194, 100, { x: 240 + side * 174, y: 98 });
+  }
+  if (ev.runsBat >= 2) {
+    return shot(240 + side * 70, 106, 240 + side * 96, 150, null);
+  }
+  if (ev.runsBat === 1) {
+    return shot(240 + side * 50, 86, 240 + side * 74, 64, null);
+  }
+  // Dot ball or extra: through to the keeper.
+  return { xs: [RELEASE.x, BOUNCE.x, 240], ys: [RELEASE.y, BOUNCE.y, 56], rs: [1.4, 1.9, 1.7], os: [1, 1, 0.9], times: [0, 0.55, 1], ripple: null };
+}
+
+function runsWord(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function shortLabel(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? parts[parts.length - 1] : name;
+}
+
+/** Small stick figure used for fielders and the wicketkeeper. */
+function StickFigure({ x, y, color, keeper = false, scale = 0.85 }: { x: number; y: number; color: string; keeper?: boolean; scale?: number }) {
+  const c = keeper ? 0.78 : 1;
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <ellipse cx="0" cy="0.5" rx="3.6" ry="1.1" fill="rgba(0,0,0,.35)" />
+      <line x1="0" y1={-6.5 * c} x2="-2.2" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+      <line x1="0" y1={-6.5 * c} x2="2.2" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+      <line x1="0" y1={-12 * c} x2="0" y2={-6.5 * c} stroke={color} strokeWidth="3.2" strokeLinecap="round" />
+      <line x1="0" y1={-10.8 * c} x2="-3.6" y2={-7.2 * c} stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
+      <line x1="0" y1={-10.8 * c} x2="3.6" y2={-7.2 * c} stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="0" cy={-14.2 * c} r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
+      <path d={`M -2.1 ${-15 * c} Q 0 ${-17.6 * c} 2.1 ${-15 * c}`} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" />
+    </g>
+  );
 }
 
 function ChartTooltip({ active, payload, label, names }: { active?: boolean; payload?: { dataKey?: string | number; value?: number; color?: string }[]; label?: number; names: [string, string] }) {
@@ -124,10 +221,6 @@ function ChartTooltip({ active, payload, label, names }: { active?: boolean; pay
       ))}
     </div>
   );
-}
-
-function runsWord(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
 }
 
 interface MatchCentreViewProps {
@@ -148,6 +241,8 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const [cursor, setCursor] = useState(0);
   const [lastStep, setLastStep] = useState<LastStep | null>(null);
   const [resultDismissed, setResultDismissed] = useState(false);
+  /** Index of the next innings sequence while the innings-break pause is showing. */
+  const [inningBreak, setInningBreak] = useState<number | null>(null);
   const lastSfxAt = useRef(0);
 
   const upper = code.toUpperCase();
@@ -192,7 +287,12 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     if (inningsSeq.length === 0) return null;
     let seqIdx: number;
     let consumed: number;
-    if (safeCursor >= total) {
+    if (inningBreak !== null && safeCursor > 0 && safeCursor <= total) {
+      // During the innings break, keep showing the last ball of the innings that just ended.
+      const item = timeline[safeCursor - 1];
+      seqIdx = item.seqIdx;
+      consumed = item.evIdx + 1;
+    } else if (safeCursor >= total) {
       seqIdx = inningsSeq.length - 1;
       consumed = inningsSeq[seqIdx].inn.balls.length;
     } else {
@@ -223,7 +323,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
       isSuperOver: seq.superOver,
       innings: inn,
     };
-  }, [inningsSeq, timeline, total, safeCursor]);
+  }, [inningsSeq, timeline, total, safeCursor, inningBreak]);
 
   // ---- Live batting / bowling / partnership from consumed deliveries
   const live = useMemo(() => {
@@ -331,9 +431,9 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     return null;
   }, [lastStep]);
 
-  // ---- Playback timer
+  // ---- Playback timer: one ball per tick
   useEffect(() => {
-    if (!result || !playing) return;
+    if (!result || !playing || inningBreak !== null) return;
     if (total === 0) return;
     if (safeCursor >= total) {
       setPlaying(false);
@@ -350,10 +450,19 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
       const first = items[0];
       setLastStep({ key: safeCursor * 10000 + next, seqIdx: first.seqIdx, firstEvIdx: first.evIdx, events: items.map((x) => x.event) });
       setCursor(next);
+      const hitsInningsEnd = next < total && timeline[next].seqIdx !== timeline[next - 1].seqIdx;
+      if (hitsInningsEnd) setInningBreak(timeline[next].seqIdx);
       if (next >= total) setPlaying(false);
     }, delay);
     return () => window.clearTimeout(id);
-  }, [playing, safeCursor, speed, timeline, total, result]);
+  }, [playing, safeCursor, speed, timeline, total, result, inningBreak]);
+
+  // ---- Innings break: hold for a short pause, then play on
+  useEffect(() => {
+    if (inningBreak === null) return;
+    const id = window.setTimeout(() => setInningBreak(null), BREAK_MS);
+    return () => window.clearTimeout(id);
+  }, [inningBreak]);
 
   // ---- Sounds
   useEffect(() => {
@@ -379,6 +488,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     setCursor(0);
     setLastStep(null);
     setResultDismissed(false);
+    setInningBreak(null);
     setPlaying(autoPlay);
   };
 
@@ -386,6 +496,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     setCursor(total);
     setLastStep(null);
     setPlaying(false);
+    setInningBreak(null);
     setResultDismissed(false);
   };
 
@@ -402,6 +513,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     setCursor(v);
     setPlaying(false);
     setLastStep(null);
+    setInningBreak(null);
     if (v < total) setResultDismissed(false);
   };
 
@@ -498,7 +610,15 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const crr = snapshot.legalBalls > 0 ? (snapshot.runs * 6) / snapshot.legalBalls : 0;
   const rrr = chasing && ballsLeft > 0 ? (need * 6) / ballsLeft : 0;
   const atBoundary = safeCursor > 0 && safeCursor < total && timeline[safeCursor - 1].seqIdx !== timeline[safeCursor].seqIdx;
-  const statusLabel = finished ? 'Match complete' : atBoundary ? 'Innings break' : snapshot.isSuperOver ? `Super Over${result.superOver ? ` · Attempt ${result.superOver.attempt}` : ''}` : `Innings ${snapshot.seqIdx + 1}`;
+  const nextSeq = inningBreak !== null ? inningsSeq[inningBreak] ?? null : null;
+  const nextBatTeam = nextSeq ? teamFromRoster(state, nextSeq.inn.battingTeamId) : undefined;
+  const statusLabel = finished
+    ? 'Match complete'
+    : atBoundary
+      ? 'Innings break'
+      : snapshot.isSuperOver
+        ? `Super Over${result.superOver ? ` · Attempt ${result.superOver.attempt}` : ''}`
+        : `Innings ${snapshot.seqIdx + 1}`;
 
   const regScore = (teamId: string): string => {
     const innIdx = result.innings.findIndex((i) => i.battingTeamId === teamId);
@@ -563,7 +683,6 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const teamColorHex = (color: TeamColorKey | undefined) => COLORS[color ?? 'green']?.hex ?? '#5cf23c';
   const battColor = teamColorHex(battTeam?.color);
   const bowlColor = teamColorHex(bowlTeam?.color);
-  const partnershipsLine = `${runsWord(live.partnership.runs, 'run')} off ${runsWord(live.partnership.balls, 'ball')}`;
   const fowSoFar = snapshot.innings.fallOfWickets.filter((w) => w.balls <= snapshot.legalBalls);
 
   const lastBallInStep = lastStep && lastStep.events.length > 0 ? lastStep.events[lastStep.events.length - 1] : null;
@@ -573,11 +692,14 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
       [...lastStep.events].reverse().find((e) => e.runsBat === 4) ??
       lastBallInStep
     : null;
-  const target = outcomeEvent ? ballTarget(outcomeEvent) : { l: 50, t: 42 };
+  const flight = outcomeEvent ? buildFlight(outcomeEvent) : null;
   const isWicketStep = !!outcomeEvent?.isWicket;
   const boundaryRuns = outcomeEvent && !outcomeEvent.isWicket && (outcomeEvent.runsBat === 6 || outcomeEvent.runsBat === 4) ? outcomeEvent.runsBat : 0;
   const runningRuns = outcomeEvent && !outcomeEvent.isWicket && outcomeEvent.runsBat >= 1 && outcomeEvent.runsBat <= 3 ? outcomeEvent.runsBat : 0;
   const animSec = SPEED_META[speed].ballMs / 1000;
+  const isContact = !!outcomeEvent && !outcomeEvent.isWicket && outcomeEvent.extraType !== 'wide';
+  const swing = !!lastStep && isContact;
+  const swingAngles = boundaryRuns > 0 ? [-22, 28, 82, 30, 0] : outcomeEvent && outcomeEvent.runsBat > 0 ? [-18, 22, 62, 18, 0] : [-10, 14, 6, 0];
   const highlightTone =
     highlight?.type === 'wicket'
       ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
@@ -591,16 +713,11 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const smallBtn = 'inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40';
 
   const currentOverLabel = live.currentOverBalls.length === 0 ? 'New over' : `Over ${(live.currentOverBalls[0]?.over ?? 0) + 1}`;
-  const outcomeText = outcomeEvent
-    ? outcomeEvent.isWicket
-      ? 'Wicket'
-      : outcomeEvent.runsBat === 6
-        ? 'Six'
-        : outcomeEvent.runsBat === 4
-          ? 'Four'
-          : outcomeEvent.extraType
-            ? `Extra · ${outcomeEvent.extraType}`
-            : runsWord(outcomeEvent.runsBat, 'run')
+  const nextNeed = nextSeq?.inn.target ?? null;
+  const breakLine = nextSeq
+    ? nextNeed != null
+      ? `${nextBatTeam?.name ?? 'Chasing side'} need ${nextNeed} ${nextNeed === 1 ? 'run' : 'runs'} to win from ${nextSeq.inn.totalOvers * 6} balls.`
+      : `${nextBatTeam?.name ?? 'Batting side'} bat first. Target is ${snapshot.runs + 1}.`
     : '';
 
   return (
@@ -694,135 +811,206 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                 </span>
               </div>
 
-              <div className="relative mx-auto h-[240px] w-full overflow-hidden rounded-lg border border-white/10 bg-[#0b1a16] sm:h-[275px] xl:h-[298px]">
-                <svg viewBox="0 0 400 250" className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <div className="relative mx-auto h-[240px] w-full overflow-hidden rounded-lg border border-white/10 bg-[#07110d] sm:h-[275px] xl:h-[298px]">
+                <svg viewBox="0 0 480 200" className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                   <defs>
                     <radialGradient id="turf" cx="50%" cy="45%" r="75%">
                       <stop offset="0" stopColor="#22694a" />
                       <stop offset="1" stopColor="#123d2c" />
                     </radialGradient>
                     <clipPath id="fieldClip">
-                      <ellipse cx="200" cy="125" rx="190" ry="114" />
+                      <ellipse cx={FIELD_CX} cy={FIELD_CY} rx={FIELD_RX} ry={FIELD_RY} />
                     </clipPath>
                   </defs>
-                  <rect width="400" height="250" fill="#0b1a16" />
-                  <ellipse cx="200" cy="125" rx="190" ry="114" fill="url(#turf)" />
+
+                  {/* Night sky and stadium stands */}
+                  <rect width="480" height="200" fill="#07110d" />
+                  <ellipse cx={FIELD_CX} cy={FIELD_CY} rx="208" ry="86" fill="#111a22" stroke="rgba(255,255,255,.06)" />
+                  <ellipse cx={FIELD_CX} cy={FIELD_CY} rx="206" ry="84.5" fill="none" stroke="rgba(255,255,255,.05)" strokeWidth="0.8" />
+                  <ellipse cx={FIELD_CX} cy={FIELD_CY} rx="178" ry="72.5" fill="#0d1a14" />
+
+                  {/* Demo crowd around the stands */}
+                  <motion.g
+                    key={`crowd-${lastStep?.key ?? 0}`}
+                    initial={{ opacity: 0.85 }}
+                    animate={highlight ? { opacity: [0.78, 1, 0.82] } : { opacity: 0.85 }}
+                    transition={{ duration: animSec * 1.7 }}
+                  >
+                    {CROWD_SEATS.map((s, i) => (
+                      <circle key={i} cx={s.x} cy={s.y} r={s.r} fill={i % 11 === 0 ? battColor : i % 13 === 0 ? bowlColor : s.fill} opacity={s.o} />
+                    ))}
+                  </motion.g>
+
+                  {/* Ground */}
+                  <ellipse cx={FIELD_CX} cy={FIELD_CY} rx={FIELD_RX} ry={FIELD_RY} fill="url(#turf)" />
                   <g clipPath="url(#fieldClip)" opacity="0.06">
-                    {Array.from({ length: 10 }, (_, i) => (
-                      <rect key={i} x={i * 44 - 10} y="0" width="22" height="250" fill="#ffffff" />
+                    {Array.from({ length: 11 }, (_, i) => (
+                      <rect key={i} x={i * 44 - 12} y="0" width="22" height="200" fill="#ffffff" />
                     ))}
                   </g>
-                  <ellipse cx="200" cy="125" rx="190" ry="114" fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="1.5" />
-                  <ellipse cx="200" cy="125" rx="146" ry="87" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="1" strokeDasharray="4 4" />
-                  {/* Pitch */}
-                  <rect x="184" y="92" width="32" height="78" rx="2" fill="#cbb38b" stroke="rgba(0,0,0,.25)" />
-                  <line x1="176" y1="104" x2="224" y2="104" stroke="rgba(255,255,255,.8)" strokeWidth="1.2" />
-                  <line x1="176" y1="158" x2="224" y2="158" stroke="rgba(255,255,255,.8)" strokeWidth="1.2" />
+                  <ellipse cx={FIELD_CX} cy={FIELD_CY} rx={FIELD_RX} ry={FIELD_RY} fill="none" stroke="rgba(255,255,255,.5)" strokeWidth="1.6" />
+                  <ellipse cx={FIELD_CX} cy={FIELD_CY} rx="128" ry="50" fill="none" stroke="rgba(255,255,255,.2)" strokeWidth="1" strokeDasharray="4 4" />
+
+                  {/* Pitch and creases */}
+                  <rect x="227" y="68" width="26" height="64" rx="2" fill="#cbb38b" stroke="rgba(0,0,0,.25)" />
+                  <line x1="218" y1="78" x2="262" y2="78" stroke="rgba(255,255,255,.85)" strokeWidth="1.2" />
+                  <line x1="218" y1="122" x2="262" y2="122" stroke="rgba(255,255,255,.85)" strokeWidth="1.2" />
+
+                  {/* Top stumps, shake on a wicket */}
                   <motion.g
                     key={`stumps-${lastStep?.key ?? 0}`}
                     animate={isWicketStep ? { rotate: [0, -14, 10, -6, 0] } : { rotate: 0 }}
                     transition={{ duration: animSec * 0.8 }}
-                    style={{ transformOrigin: '200px 101px' }}
+                    style={{ transformOrigin: '240px 74px' }}
                   >
-                    {[194, 198, 202, 206].map((x) => (
-                      <rect key={`s${x}`} x={x} y="98" width="1.5" height="6" fill="#f8fafc" />
+                    {[236.5, 240, 243.5].map((x) => (
+                      <rect key={`s${x}`} x={x} y="70" width="1.4" height="8" fill="#f8fafc" />
                     ))}
-                    <rect x="194" y="95" width="12" height="2" fill="#f8fafc" />
+                    <rect x="235.5" y="68.6" width="9" height="1.6" fill="#f8fafc" />
                   </motion.g>
-                  {[194, 198, 202, 206].map((x) => (
-                    <rect key={`b${x}`} x={x} y="158" width="1.5" height="6" fill="#f8fafc" />
+                  {[236.5, 240, 243.5].map((x) => (
+                    <rect key={`b${x}`} x={x} y="122" width="1.4" height="8" fill="#f8fafc" />
                   ))}
                   {isWicketStep && lastStep && (
-                    <motion.g key={`bails-${lastStep.key}`} initial={{ opacity: 1, x: 0, y: 0, rotate: 0 }} animate={{ opacity: 0, x: 18, y: -14, rotate: 50 }} transition={{ duration: animSec * 0.85, ease: 'easeOut' }} style={{ transformOrigin: '194px 96px' }}>
-                      <rect x="194" y="94" width="6" height="2" fill="#f8fafc" />
+                    <motion.g key={`bails-${lastStep.key}`} initial={{ opacity: 1, x: 0, y: 0 }} animate={{ opacity: 0, x: 16, y: -12 }} transition={{ duration: animSec * 0.85, ease: 'easeOut' }}>
+                      <rect x="235.5" y="66.6" width="4.5" height="1.6" fill="#f8fafc" />
                     </motion.g>
                   )}
-                </svg>
 
-                {/* Fielders */}
-                {FIELDER_SPOTS.map((f, i) => (
-                  <div key={i} className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/60 ring-1 ring-black/30" style={{ left: `${f.l}%`, top: `${f.t}%` }} />
-                ))}
+                  {/* Fielders and keeper */}
+                  {FIELDER_SPOTS.map((f, i) => (
+                    <StickFigure key={i} x={f.x} y={f.y} color={bowlColor} scale={0.82} />
+                  ))}
+                  <StickFigure x={240} y={57} color={bowlColor} keeper scale={0.82} />
 
-                {/* Bowler */}
-                <div className="absolute left-[56%] top-[74%] -translate-x-1/2 -translate-y-1/2 text-center">
-                  <div className="mx-auto h-5 w-5 rounded-full border-2" style={{ borderColor: bowlColor, backgroundColor: `${bowlColor}33` }} />
-                  <p className="mt-0.5 max-w-[110px] truncate text-[10px] font-semibold text-white">{bowlerName}</p>
-                  <p className="text-[9px] text-slate-300">bowling</p>
-                </div>
+                  {/* Non-striker with bat */}
+                  <g transform="translate(226 128)">
+                    <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
+                    <line x1="-1" y1="-6.8" x2="-3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                    <line x1="1" y1="-6.8" x2="3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                    <line x1="0" y1="-12.6" x2="0" y2="-6.8" stroke={battColor} strokeWidth="3.3" strokeLinecap="round" />
+                    <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
+                    <path d="M -2.2 -15.4 Q 0 -18.2 2.2 -15.4" fill="none" stroke={battColor} strokeWidth="1.5" strokeLinecap="round" />
+                    <g transform="translate(-3.2 -10.8)">
+                      <line x1="0" y1="0" x2="0" y2="3.4" stroke="#334155" strokeWidth="1.2" strokeLinecap="round" />
+                      <rect x="-1.7" y="3.2" width="3.4" height="7" rx="0.9" fill="#e7c98f" stroke="#a9824a" strokeWidth="0.35" />
+                    </g>
+                  </g>
 
-                {/* Batter (striker) */}
-                <motion.div
-                  key={`striker-${lastStep?.key ?? 0}`}
-                  animate={lastStep && !isWicketStep ? { scale: [1, 1.12, 1] } : { scale: 1 }}
-                  transition={{ duration: animSec * 0.7 }}
-                  className="absolute left-1/2 top-[27%] -translate-x-1/2 -translate-y-1/2"
-                >
-                  <div className="mx-auto h-5 w-5 rounded-full border-2" style={{ borderColor: battColor, backgroundColor: `${battColor}33` }} />
-                  <div className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink-950/75 px-1.5 py-0.5 text-center">
-                    <p className="max-w-[130px] truncate text-[10px] font-semibold leading-tight text-white">{strikerName}*</p>
-                    <p className="text-[9px] leading-tight text-slate-300">on strike</p>
-                  </div>
-                </motion.div>
+                  {/* Striker with bat: swings on contact */}
+                  <g transform="translate(253 84)">
+                    <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
+                    <line x1="-1" y1="-6.8" x2="-3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                    <line x1="1" y1="-6.8" x2="3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                    <line x1="-1.4" y1="-5.6" x2="-3" y2="-0.8" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" opacity="0.55" />
+                    <line x1="1.4" y1="-5.6" x2="3" y2="-0.8" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" opacity="0.55" />
+                    <line x1="0" y1="-12.6" x2="0" y2="-6.8" stroke={battColor} strokeWidth="3.3" strokeLinecap="round" />
+                    <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
+                    <path d="M -2.2 -15.4 Q 0 -18.2 2.2 -15.4" fill="none" stroke={battColor} strokeWidth="1.5" strokeLinecap="round" />
+                    <g transform="translate(3.2 -10.8)">
+                      <motion.g
+                        key={`swing-${lastStep?.key ?? 0}`}
+                        initial={{ rotate: -12 }}
+                        animate={swing ? { rotate: swingAngles } : { rotate: -12 }}
+                        transition={{ duration: animSec * 1.05, ease: 'easeOut' }}
+                      >
+                        <line x1="-3.2" y1="-1.2" x2="0" y2="0" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
+                        <line x1="0" y1="0" x2="0" y2="3.4" stroke="#334155" strokeWidth="1.2" strokeLinecap="round" />
+                        <rect x="-1.7" y="3.2" width="3.4" height="7" rx="0.9" fill="#e7c98f" stroke="#a9824a" strokeWidth="0.35" />
+                      </motion.g>
+                    </g>
+                  </g>
 
-                {/* Non-striker */}
-                {nonStrikerId && (
-                  <div className="absolute left-[43%] top-[58%] -translate-x-1/2 -translate-y-1/2 text-center">
-                    <div className="mx-auto h-4 w-4 rounded-full border" style={{ borderColor: battColor, backgroundColor: `${battColor}22` }} />
-                    <p className="mt-0.5 max-w-[90px] truncate text-[9px] text-slate-200">{nonStrikerName}</p>
-                  </div>
-                )}
+                  {/* Bowler runs in from the bottom crease */}
+                  <motion.g
+                    key={`bowler-${lastStep?.key ?? 0}`}
+                    initial={{ y: 0 }}
+                    animate={{ y: lastStep ? -9 : 0 }}
+                    transition={{ duration: animSec * 0.8, ease: 'easeIn' }}
+                  >
+                    <g transform="translate(240 158)">
+                      <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
+                      <line x1="0" y1="-6.8" x2="-2.6" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                      <line x1="0" y1="-6.8" x2="2.6" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                      <line x1="0" y1="-12.6" x2="0" y2="-6.8" stroke={bowlColor} strokeWidth="3.3" strokeLinecap="round" />
+                      <line x1="0" y1="-11.4" x2="-3.6" y2="-8" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
+                      <line x1="0" y1="-11.4" x2="3.6" y2="-8" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
+                      <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
+                      <path d="M -2.2 -15.4 Q 0 -18.2 2.2 -15.4" fill="none" stroke={bowlColor} strokeWidth="1.5" strokeLinecap="round" />
+                    </g>
+                  </motion.g>
 
-                {/* Ball flight: release, pitch bounce, then target */}
-                <AnimatePresence>
-                  {lastStep && outcomeEvent && (
-                    <motion.div
+                  {/* Runners between the creases for 1-3 runs */}
+                  {lastStep && runningRuns > 0 && (
+                    <>
+                      <motion.circle
+                        key={`run-a-${lastStep.key}`}
+                        initial={{ cx: 245, cy: 82, opacity: 0 }}
+                        animate={{ cx: [245, 232], cy: [82, 122], opacity: [0, 1, 0.9, 0] }}
+                        transition={{ duration: animSec * 0.95, ease: 'easeInOut' }}
+                        r="1.8"
+                        fill="#ffffff"
+                      />
+                      <motion.circle
+                        key={`run-b-${lastStep.key}`}
+                        initial={{ cx: 232, cy: 124, opacity: 0 }}
+                        animate={{ cx: [232, 245], cy: [124, 82], opacity: [0, 1, 0.9, 0] }}
+                        transition={{ duration: animSec * 0.95, ease: 'easeInOut' }}
+                        r="1.8"
+                        fill="#e2e8f0"
+                      />
+                    </>
+                  )}
+
+                  {/* Ball flight */}
+                  {lastStep && outcomeEvent && flight && (
+                    <motion.circle
                       key={`ball-${lastStep.key}`}
-                      initial={{ left: '50%', top: '71%', opacity: 0, scale: 0.7 }}
-                      animate={{
-                        left: ['50%', '50%', `${target.l}%`],
-                        top: ['71%', '52%', `${target.t}%`],
-                        opacity: [0, 1, 1, 0.9],
-                        scale: [0.7, 0.9, 1.3, 0.85],
-                      }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: animSec, ease: 'easeOut', times: [0, 0.42, 1] }}
-                      className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 ring-2 ring-red-300/40"
+                      initial={{ cx: flight.xs[0], cy: flight.ys[0], r: flight.rs[0], opacity: 0 }}
+                      animate={{ cx: flight.xs, cy: flight.ys, r: flight.rs, opacity: flight.os }}
+                      transition={{ duration: animSec * 1.15, times: flight.times, ease: 'easeOut' }}
+                      fill="#ef4444"
+                      stroke="#fecaca"
+                      strokeWidth="0.8"
                     />
                   )}
-                </AnimatePresence>
 
-                {/* Boundary ripple */}
-                {lastStep && boundaryRuns > 0 && (
-                  <motion.div
-                    key={`ripple-${lastStep.key}`}
-                    initial={{ scale: 0.2, opacity: 0.85 }}
-                    animate={{ scale: 2.8, opacity: 0 }}
-                    transition={{ duration: animSec * 1.1, ease: 'easeOut' }}
-                    className={`pointer-events-none absolute h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${boundaryRuns === 6 ? 'border-amber-300/80' : 'border-sky-300/80'}`}
-                    style={{ left: `${target.l}%`, top: `${target.t}%` }}
-                  />
-                )}
+                  {/* Boundary ripple */}
+                  {lastStep && flight?.ripple && boundaryRuns > 0 && (
+                    <motion.circle
+                      key={`ripple-${lastStep.key}`}
+                      cx={flight.ripple.x}
+                      cy={flight.ripple.y}
+                      initial={{ r: 3, opacity: 0.9 }}
+                      animate={{ r: 24, opacity: 0 }}
+                      transition={{ duration: animSec * 1.2, ease: 'easeOut' }}
+                      fill="none"
+                      stroke={boundaryRuns === 6 ? '#fcd34d' : '#7dd3fc'}
+                      strokeWidth="1.8"
+                    />
+                  )}
 
-                {/* Runners between the creases for 1-3 runs */}
-                {lastStep && runningRuns > 0 && (
-                  <>
-                    <motion.div
-                      key={`run-a-${lastStep.key}`}
-                      initial={{ top: '31%', left: '50%', opacity: 0 }}
-                      animate={{ top: ['31%', '58%'], opacity: [0, 1, 0.9, 0] }}
-                      transition={{ duration: animSec * 0.9, ease: 'easeInOut' }}
-                      className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
-                    />
-                    <motion.div
-                      key={`run-b-${lastStep.key}`}
-                      initial={{ top: '58%', left: '45%', opacity: 0 }}
-                      animate={{ top: ['58%', '31%'], opacity: [0, 1, 0.9, 0] }}
-                      transition={{ duration: animSec * 0.9, ease: 'easeInOut' }}
-                      className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80"
-                    />
-                  </>
-                )}
+                  {/* Player labels */}
+                  <g fontFamily="ui-sans-serif, system-ui, sans-serif" textAnchor="middle" pointerEvents="none">
+                    <text x="253" y="58.5" fontSize="6" fontWeight="700" fill="#ffffff" stroke="#07110d" strokeWidth="2" paintOrder="stroke">
+                      {shortLabel(strikerName)} *
+                    </text>
+                    <text x="253" y="64.5" fontSize="4.6" fontWeight="600" fill="#a7f3d0" stroke="#07110d" strokeWidth="1.8" paintOrder="stroke">
+                      on strike
+                    </text>
+                    {nonStrikerId && (
+                      <text x="226" y="104.5" fontSize="5.6" fontWeight="600" fill="#e2e8f0" stroke="#07110d" strokeWidth="2" paintOrder="stroke">
+                        {shortLabel(nonStrikerName)}
+                      </text>
+                    )}
+                    <text x="240" y="169" fontSize="6" fontWeight="700" fill="#ffffff" stroke="#07110d" strokeWidth="2" paintOrder="stroke">
+                      {shortLabel(bowlerName)}
+                    </text>
+                    <text x="240" y="175" fontSize="4.6" fontWeight="600" fill="#a7f3d0" stroke="#07110d" strokeWidth="1.8" paintOrder="stroke">
+                      bowling
+                    </text>
+                  </g>
+                </svg>
 
                 {/* Outcome flash */}
                 <AnimatePresence>
@@ -859,6 +1047,41 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                {/* Innings break overlay */}
+                <AnimatePresence>
+                  {inningBreak !== null && (
+                    <motion.div
+                      key={`break-${inningBreak}`}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="absolute inset-0 z-10 flex items-center justify-center bg-ink-950/80 px-3"
+                    >
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: 8 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+                        className="w-full max-w-[380px] rounded-xl border border-white/10 bg-ink-900/95 px-4 py-3.5 text-center shadow-xl"
+                      >
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Innings break</p>
+                        <p className="mt-1 text-xs font-medium text-slate-300">{inningsSeq[snapshot.seqIdx]?.label} complete</p>
+                        <p className="mt-1.5 text-2xl font-bold leading-none tabular-nums text-white">
+                          {battTeam?.shortName} {snapshot.runs}/{snapshot.wickets}
+                          <span className="ml-2 text-xs font-normal text-slate-400">({oversFromBalls(snapshot.legalBalls)} ov)</span>
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-400">{battTeam?.name}</p>
+                        <p className="mt-2 text-xs leading-relaxed text-slate-200">{breakLine}</p>
+                        <div className="mx-auto mt-2.5 h-1 w-40 overflow-hidden rounded-full bg-white/10">
+                          <motion.div initial={{ width: 0 }} animate={{ width: '100%' }} transition={{ duration: BREAK_MS / 1000, ease: 'linear' }} className="h-full bg-emerald-400" />
+                        </div>
+                        <p className="mt-1.5 text-[10px] text-slate-500">
+                          {nextSeq?.superOver ? `Super Over${result.superOver ? ` · Attempt ${result.superOver.attempt}` : ''} starts next` : `Innings ${snapshot.seqIdx + 2} starts next`}
+                        </p>
+                      </motion.div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </section>
 
@@ -891,10 +1114,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
 
               <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0">
-                  <p className="text-xs text-slate-400">
-                    {statusLabel}
-                    {!finished && atBoundary ? ' · Innings break' : ''}
-                  </p>
+                  <p className="text-xs text-slate-400">{statusLabel}</p>
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                     <span className="text-base font-semibold text-slate-200">{battTeam?.shortName ?? 'TEAM'}</span>
                     <span className="text-4xl font-bold leading-none tabular-nums text-white">
@@ -908,6 +1128,8 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   <p className="mt-1 text-xs leading-relaxed text-slate-300">
                     {finished ? (
                       <span className="font-semibold text-white">{result.resultText}</span>
+                    ) : atBoundary && nextSeq ? (
+                      <>{breakLine}</>
                     ) : atBoundary ? (
                       chasing ? (
                         <>
@@ -915,7 +1137,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                           <span className="font-semibold text-white">{ballsLeft}</span> {ballsLeft === 1 ? 'ball' : 'balls'} to win.
                         </>
                       ) : (
-                        <>Innings break. {battTeam?.name} are about to begin the chase.</>
+                        <>Innings break.</>
                       )
                     ) : chasing ? (
                       need <= 0 ? (
@@ -1302,9 +1524,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   </div>
                 </div>
               )}
-              <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">
-                Speed only changes how fast the balls appear. The result stays the same.
-              </p>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">Speed only changes how fast the balls appear. The result stays the same.</p>
             </section>
 
             <div className="flex flex-wrap gap-2">
