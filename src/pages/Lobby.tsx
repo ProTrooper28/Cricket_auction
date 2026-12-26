@@ -146,7 +146,10 @@ export default function Lobby() {
     );
   }
 
-  const inviteLink = `${window.location.origin}/join?code=${state.code}`;
+  // Prefer the configured public site URL (the Vercel production domain) so a
+  // host on a staging/preview URL does not share a protected link.
+  const publicBase = ((typeof __PUBLIC_SITE_URL__ === 'string' && __PUBLIC_SITE_URL__) || import.meta.env.VITE_PUBLIC_URL || window.location.origin).replace(/\/+$/, '');
+  const inviteLink = `${publicBase}/join?code=${state.code}`;
 
   const copy = async (text: string, label: string) => {
     try {

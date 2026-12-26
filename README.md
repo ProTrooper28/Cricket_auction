@@ -175,6 +175,7 @@ VITE_SUPABASE_ANON_KEY=<anon public key>
 | --- | --- | --- |
 | `VITE_SUPABASE_URL` | Browser build | Project URL. Leave empty to use local mode. |
 | `VITE_SUPABASE_ANON_KEY` | Browser build | Public anon key. Never put the service role key here. |
+| `VITE_PUBLIC_URL` | Browser build | Optional. Public base URL for invite links. Defaults to the Vercel production domain (`VERCEL_PROJECT_PRODUCTION_URL`) on Vercel, otherwise the current origin. |
 | `PORT` | Local server | API port; default 8787 in dev, 3000 in production. |
 | `DATA_DIR` | Local server | Folder for `db.json`; default `./data`. |
 | `SUPABASE_URL` | Edge Function | Injected automatically by Supabase. |
@@ -202,8 +203,14 @@ Restart `npm run dev` (or rebuild for deployment) after changing `.env`.
    npm ci
    npm run build
    ```
-3. Deploy `dist/` to Vercel, Netlify, Cloudflare Pages or any static host. Configure an SPA rewrite so every path serves `index.html` (e.g. Vercel `{"rewrites":[{"source":"/(.*)","destination":"/index.html"}]}`, Netlify `/* /index.html 200`).
+3. Deploy `dist/` to Vercel, Netlify, Cloudflare Pages or any static host. Configure an SPA rewrite so every path serves `index.html`. The repository includes `vercel.json` with this rewrite. Netlify uses `/* /index.html 200`.
 4. Add your site URL to Supabase Auth URL configuration and confirm Anonymous Sign-Ins are enabled.
+
+**Vercel checklist for public invite links**
+
+- Share the production domain (`https://<project>.vercel.app` or your custom domain), never a preview or deployment URL with a hash or `-git-` in it.
+- In the Vercel project, open **Settings → Deployment Protection**. Preview and deployment URLs require a Vercel login by default. Set **Vercel Authentication** to **Standard Protection** (or **Disabled**) so the production domain stays public. **All Deployments** also locks production and forces friends to sign in to Vercel.
+- Invite links use `VERCEL_PROJECT_PRODUCTION_URL` at build time, so the host's copied link always points to the public production domain.
 
 ### Option B — single Node process (bundled local server)
 
