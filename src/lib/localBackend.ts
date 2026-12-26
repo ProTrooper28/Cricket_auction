@@ -1,5 +1,6 @@
 import type { Command, CreateRoomInput, JoinRoomInput, RoomState, SessionUser } from '../../shared/types';
 import { ApiClientError, type ConnectionStatus, type GameBackend } from './backend';
+import { syncServerClock } from './serverClock';
 
 const TOKEN_KEY = 'caa_local_token_v1';
 
@@ -40,30 +41,35 @@ export class LocalBackend implements GameBackend {
     return h;
   }
 
-  private async parseError(res: Response): Promise<ApiClientError> {
-    let payload: { error?: { code?: string; message?: string }; state?: RoomState } | null = null;
-    try {
-      payload = (await res.json()) as { error?: { code?: string; message?: string }; state?: RoomState };
-    } catch {
-      payload = null;
-    }
+  private errorFromPayload(
+    payload: { error?: { code?: string; message?: string }; state?: RoomState } | null,
+    status: number,
+  ): ApiClientError {
     return new ApiClientError(
-      payload?.error?.code ?? `HTTP_${res.status}`,
-      payload?.error?.message ?? `Request failed (${res.status}). Please try again.`,
-      res.status,
+      payload?.error?.code ?? `HTTP_${status}`,
+      payload?.error?.message ?? `Request failed (${status}). Please try again.`,
+      status,
       payload?.state,
     );
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     let res: Response;
+    const sentAt = Date.now();
     try {
       res = await fetch(path, init);
     } catch {
       throw new ApiClientError('NETWORK', 'Cannot reach the game server. Check that the server is running and try again.');
     }
-    if (!res.ok) throw await this.parseError(res);
-    return (await res.json()) as T;
+    const payload = (await res.json().catch(() => null)) as
+      | (T & { serverNow?: number; error?: { code?: string; message?: string }; state?: RoomState })
+      | null;
+    const receivedAt = Date.now();
+    if (payload && typeof payload === 'object' && typeof payload.serverNow === 'number') {
+      syncServerClock(payload.serverNow, sentAt, receivedAt);
+    }
+    if (!res.ok) throw this.errorFromPayload(payload, res.status);
+    return (payload ?? {}) as T;
   }
 
   async initSession(name?: string): Promise<SessionUser> {

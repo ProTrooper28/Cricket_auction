@@ -67,7 +67,13 @@ const CORS_HEADERS: Record<string, string> = {
 };
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
+  // Every response carries the server clock so clients can align countdowns
+  // even when a device clock is ahead or behind.
+  const payload =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? { ...(body as Record<string, unknown>), serverNow: Date.now() }
+      : body;
+  return new Response(JSON.stringify(payload), {
     status,
     headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });

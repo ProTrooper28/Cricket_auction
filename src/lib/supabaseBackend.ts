@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Command, CreateRoomInput, JoinRoomInput, RoomState, SessionUser } from '../../shared/types';
 import { ApiClientError, type ConnectionStatus, type GameBackend } from './backend';
+import { syncServerClock } from './serverClock';
 
 /**
  * Supabase backend.
@@ -29,25 +30,31 @@ export class SupabaseBackend implements GameBackend {
 
   private async invoke<T>(body: Record<string, unknown>): Promise<T> {
     let result: Awaited<ReturnType<SupabaseClient['functions']['invoke']>>;
+    const sentAt = Date.now();
     try {
       result = await this.client.functions.invoke('game', { body });
     } catch {
       throw new ApiClientError('NETWORK', 'Cannot reach Supabase. Check your connection and project keys.');
     }
+    const receivedAt = Date.now();
     const { data, error } = result;
     if (error) {
-      let payload: { error?: { code?: string; message?: string }; state?: RoomState } | null = null;
+      let payload: { error?: { code?: string; message?: string }; state?: RoomState; serverNow?: number } | null = null;
       try {
         const ctx = (error as { context?: Response }).context;
         if (ctx && typeof ctx.json === 'function') payload = await ctx.json();
       } catch {
         payload = null;
       }
+      if (payload && typeof payload.serverNow === 'number') syncServerClock(payload.serverNow, sentAt, receivedAt);
       const code = payload?.error?.code ?? 'FUNCTION_ERROR';
       const message =
         payload?.error?.message ??
         (error instanceof Error ? error.message : 'The game function failed. Make sure the "game" Edge Function is deployed.');
       throw new ApiClientError(code, message, 400, payload?.state);
+    }
+    if (data && typeof data === 'object' && typeof (data as { serverNow?: number }).serverNow === 'number') {
+      syncServerClock((data as { serverNow: number }).serverNow, sentAt, receivedAt);
     }
     if (data && typeof data === 'object' && 'error' in data && (data as { error?: { message?: string } }).error) {
       const d = data as { error: { code?: string; message?: string }; state?: RoomState };

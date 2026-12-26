@@ -102,7 +102,12 @@ function cors(res: ServerResponse): void {
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const data = JSON.stringify(body);
+  // Every API response carries the server clock so clients can align timers.
+  const payload =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? { ...(body as Record<string, unknown>), serverNow: Date.now() }
+      : body;
+  const data = JSON.stringify(payload);
   cors(res);
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(data);

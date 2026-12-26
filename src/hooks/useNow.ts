@@ -1,4 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import { serverNow } from '../lib/serverClock';
+
+/** A ticking clock aligned to the game server clock, for authoritative countdowns. */
+export function useServerNow(intervalMs = 100, active = true): number {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    setTick((n) => n + 1);
+    const id = window.setInterval(() => setTick((n) => n + 1), intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs, active]);
+  return serverNow();
+}
 
 /** A ticking clock for countdowns and playback. */
 export function useNow(intervalMs = 100, active = true): number {
