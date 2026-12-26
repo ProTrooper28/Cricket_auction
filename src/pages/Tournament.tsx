@@ -49,6 +49,7 @@ import { computeStandings } from '../../shared/tournament';
 import { nextPlayoffFixture } from '../../shared/tournament';
 import { leagueComplete, aggregatePlayerStats } from '../../shared/tournament';
 import { formatNRR, money, oversFromBalls, PITCH_META } from '../../shared/format';
+import { playerOfMatchPerformance } from '../../shared/simulation';
 import { ROLE_CATEGORY } from '../../shared/types';
 import type { Fixture, Franchise, MatchResult, Pitch, RoomState, StandingRow, TournamentState } from '../../shared/types';
 
@@ -413,6 +414,9 @@ export default function Tournament() {
                   <p className="mt-2 inline-flex items-center gap-2 rounded-xl border border-gold-400/25 bg-gold-400/[0.07] px-3 py-1.5 text-xs text-gold-100">
                     <Medal size={14} className="text-gold-300" /> Player of the Match in the Final: <span className="font-bold text-white">{potm.name}</span>
                     <span className="text-slate-400">({potm.primaryRole === 'AR' ? 'All-rounder' : ROLE_CATEGORY[potm.primaryRole]})</span>
+                    {finalResult && (
+                      <span className="font-medium text-gold-200">{playerOfMatchPerformance(finalResult, potm.id)}</span>
+                    )}
                   </p>
                 )}
               </div>

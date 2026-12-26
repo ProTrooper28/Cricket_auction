@@ -1172,6 +1172,46 @@ function pickPlayerOfMatch(
   return bestId;
 }
 
+/** Short performance line for the Player of the Match: runs, and wickets for runs given. */
+export function playerOfMatchPerformance(result: MatchResult, playerId: string): string {
+  const innings = [...result.innings, ...(result.superOver?.innings ?? [])];
+  let runs = 0;
+  let balls = 0;
+  let fours = 0;
+  let sixes = 0;
+  let batted = false;
+  let wickets = 0;
+  let conceded = 0;
+  let bowlBalls = 0;
+  for (const inn of innings) {
+    const bat = inn.batting.find((b) => b.playerId === playerId && b.didBat);
+    if (bat) {
+      batted = true;
+      runs += bat.runs;
+      balls += bat.balls;
+      fours += bat.fours;
+      sixes += bat.sixes;
+    }
+    const bowl = inn.bowling.find((b) => b.playerId === playerId && b.balls > 0);
+    if (bowl) {
+      wickets += bowl.wickets;
+      conceded += bowl.runsConceded;
+      bowlBalls += bowl.balls;
+    }
+  }
+  const parts: string[] = [];
+  if (batted) {
+    const extras: string[] = [];
+    if (fours > 0) extras.push(`${fours} four${fours === 1 ? '' : 's'}`);
+    if (sixes > 0) extras.push(`${sixes} six${sixes === 1 ? '' : 'es'}`);
+    parts.push(`${runs} run${runs === 1 ? '' : 's'} off ${balls} ball${balls === 1 ? '' : 's'}${extras.length ? ` (${extras.join(', ')})` : ''}`);
+  }
+  if (bowlBalls > 0) {
+    parts.push(`${wickets}/${conceded} in ${oversFromBalls(bowlBalls)} overs`);
+  }
+  return parts.join(' · ');
+}
+
 // ---------------------------------------------------------------------------
 // Replay helper: derive the full scorecard again from the stored seed/options.
 // ---------------------------------------------------------------------------

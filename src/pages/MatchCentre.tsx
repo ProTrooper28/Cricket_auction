@@ -10,7 +10,7 @@ import { ErrorPanel, FullPageLoader } from '../components/ui';
 import { useRoom } from '../hooks/useRoom';
 import { errorMessage, type ConnectionStatus } from '../lib/backend';
 import { buildDemoRoom } from '../lib/demoMatch';
-import { IN_FORM_THRESHOLD } from '../../shared/simulation';
+import { IN_FORM_THRESHOLD, playerOfMatchPerformance } from '../../shared/simulation';
 import { useAppStore } from '../store/appStore';
 import { useSoundStore } from '../store/soundStore';
 import { toast } from '../store/toastStore';
@@ -275,6 +275,8 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const [lastStep, setLastStep] = useState<LastStep | null>(null);
   const [resultDismissed, setResultDismissed] = useState(false);
   const [nextPending, setNextPending] = useState(false);
+  /** Innings picked in the full scorecard. null follows the live innings. */
+  const [scorecardSeq, setScorecardSeq] = useState<number | null>(null);
   /** Index of the next innings sequence while the innings-break pause is showing. */
   const [inningBreak, setInningBreak] = useState<number | null>(null);
   const lastSfxAt = useRef(0);
@@ -657,6 +659,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     return ROLE_CATEGORY[playerById.get(id)?.primaryRole ?? 'BAT'];
   };
   const potm = playerById.get(result.playerOfMatchId);
+  const potmPerformance = potm ? playerOfMatchPerformance(result, potm.id) : '';
   const pitchMeta = PITCH_META[result.pitch] ?? PITCH_META.balanced;
   const tossWinner = teamFromRoster(state, result.tossWinnerId);
 
@@ -782,6 +785,28 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const bowlingRows = snapshot.innings.bowling
     .filter((b: BowlingCard) => live.bowlers.has(b.playerId) || b.playerId === snapshot.bowlerId)
     .map((b) => ({ card: b, st: live.bowlers.get(b.playerId) ?? { balls: 0, runs: 0, wickets: 0 } }));
+
+  // Full scorecard can show any innings that has started, including the completed 1st innings during the chase.
+  const scSeqIdx = scorecardSeq !== null && scorecardSeq <= snapshot.seqIdx ? scorecardSeq : snapshot.seqIdx;
+  const scMeta = inningsSeq[scSeqIdx];
+  const scLive = scSeqIdx === snapshot.seqIdx;
+  const scBatTeam = teamFromRoster(state, scMeta.inn.battingTeamId);
+  const scBowlTeam = teamFromRoster(state, scMeta.inn.bowlingTeamId);
+  const scBattingRows = scLive
+    ? battingRows
+    : scMeta.inn.batting
+        .filter((b) => b.didBat)
+        .map((b) => ({ card: b, st: { runs: b.runs, balls: b.balls, fours: b.fours, sixes: b.sixes, out: b.out } }));
+  const scBowlingRows = scLive
+    ? bowlingRows
+    : scMeta.inn.bowling
+        .filter((b) => b.balls > 0)
+        .map((b) => ({ card: b, st: { balls: b.balls, runs: b.runsConceded, wickets: b.wickets } }));
+  const scRuns = scLive ? snapshot.runs : scMeta.inn.runs;
+  const scWickets = scLive ? snapshot.wickets : scMeta.inn.wickets;
+  const scBalls = scLive ? snapshot.legalBalls : scMeta.inn.legalBalls;
+  const scTabLabel = (idx: number, superOver: boolean): string =>
+    superOver ? `Super Over ${idx === 2 ? '1st' : '2nd'}` : idx === 0 ? '1st innings' : '2nd innings';
 
   const liveBatsmen = [
     strikerId ? { id: strikerId, name: strikerName, onStrike: true, st: striker ?? { runs: 0, balls: 0, fours: 0, sixes: 0, out: false } } : null,
@@ -1429,12 +1454,31 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               )}
             </section>
 
+            {snapshot.seqIdx > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {inningsSeq.slice(0, snapshot.seqIdx + 1).map((s) => (
+                  <button
+                    key={s.seqIdx}
+                    onClick={() => setScorecardSeq(s.seqIdx)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                      scSeqIdx === s.seqIdx
+                        ? 'border-pitch-400/50 bg-pitch-400/15 text-pitch-200'
+                        : 'border-white/10 bg-ink-950/40 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {scTabLabel(s.seqIdx, s.superOver)}
+                  </button>
+                ))}
+                <span className="ml-auto text-[11px] text-slate-500">{scLive ? 'Following live' : `${scMeta.label} · completed`}</span>
+              </div>
+            )}
+
             {/* Batting scorecard */}
             <section className={`${card} overflow-hidden`}>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
                 <h2 className="text-sm font-semibold text-slate-200">Batting scorecard</h2>
                 <span className="text-xs text-slate-400">
-                  {battTeam?.name} · {snapshot.runs}/{snapshot.wickets} after {oversFromBalls(snapshot.legalBalls)} overs
+                  {scBatTeam?.name} · {scRuns}/{scWickets} after {oversFromBalls(scBalls)} overs
                 </span>
               </div>
               <div className="overflow-x-auto">
@@ -1450,16 +1494,16 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     </tr>
                   </thead>
                   <tbody>
-                    {battingRows.length === 0 ? (
+                    {scBattingRows.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="px-4 py-6 text-center text-xs text-slate-500">
                           Waiting for the first ball.
                         </td>
                       </tr>
                     ) : (
-                      battingRows.map(({ card: b, st }) => {
-                        const atCrease = b.playerId === strikerId || b.playerId === nonStrikerId;
-                        const onStrike = b.playerId === strikerId && !st.out;
+                      scBattingRows.map(({ card: b, st }) => {
+                        const atCrease = scLive && (b.playerId === strikerId || b.playerId === nonStrikerId);
+                        const onStrike = scLive && b.playerId === strikerId && !st.out;
                         const sr = st.balls > 0 ? ((st.runs / st.balls) * 100).toFixed(1) : '—';
                         return (
                           <tr key={b.playerId} className={`border-t border-white/[0.05] ${onStrike ? 'bg-emerald-400/[0.04]' : ''}`}>
@@ -1484,7 +1528,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     <tr className="border-t border-white/[0.08]">
                       <td className="px-4 py-2.5 text-xs font-medium text-slate-300">Total</td>
                       <td colSpan={5} className="px-4 py-2.5 text-right text-sm font-semibold tabular-nums text-white sm:text-base">
-                        {snapshot.runs}/{snapshot.wickets} <span className="text-xs font-normal text-slate-400">({oversFromBalls(snapshot.legalBalls)} ov)</span>
+                        {scRuns}/{scWickets} <span className="text-xs font-normal text-slate-400">({oversFromBalls(scBalls)} ov)</span>
                       </td>
                     </tr>
                   </tfoot>
@@ -1497,7 +1541,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
                 <h2 className="text-sm font-semibold text-slate-200">Bowling scorecard</h2>
                 <span className="text-xs text-slate-400">
-                  {bowlTeam?.name} · max {maxPerBowler} overs per bowler
+                  {scBowlTeam?.name} · max {maxPerBowler} overs per bowler
                 </span>
               </div>
               <div className="overflow-x-auto">
@@ -1512,15 +1556,15 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     </tr>
                   </thead>
                   <tbody>
-                    {bowlingRows.length === 0 ? (
+                    {scBowlingRows.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="px-4 py-6 text-center text-xs text-slate-500">
                           No deliveries bowled yet.
                         </td>
                       </tr>
                     ) : (
-                      bowlingRows.map(({ card: b, st }) => {
-                        const isBowling = b.playerId === snapshot.bowlerId && !finished;
+                      scBowlingRows.map(({ card: b, st }) => {
+                        const isBowling = scLive && b.playerId === snapshot.bowlerId && !finished;
                         return (
                           <tr key={b.playerId} className={`border-t border-white/[0.05] ${isBowling ? 'bg-emerald-400/[0.04]' : ''}`}>
                             <td className="px-4 py-2.5">
@@ -1767,6 +1811,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     <p className="truncate text-xs font-semibold text-white">
                       {potm.name} <span className="font-normal text-slate-400">({potm.primaryRole === 'AR' ? 'All-rounder' : ROLE_CATEGORY[potm.primaryRole]})</span>
                     </p>
+                    {potmPerformance && <p className="mt-0.5 text-[11px] font-medium leading-snug text-pitch-200">{potmPerformance}</p>}
                   </div>
                 </div>
               )}
@@ -1874,11 +1919,17 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               </div>
 
               {potm && (
-                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] px-3.5 py-2.5 text-xs text-slate-300">
+                <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-white/[0.08] px-3.5 py-2.5 text-xs text-slate-300">
                   <Trophy size={14} className="text-amber-300" />
                   <span className="text-slate-400">Player of the Match</span>
                   <span className="font-semibold text-white">{potm.name}</span>
                   <span className="text-slate-500">({potm.primaryRole === 'AR' ? 'All-rounder' : ROLE_CATEGORY[potm.primaryRole]})</span>
+                  {potmPerformance && (
+                    <>
+                      <span className="text-slate-600">·</span>
+                      <span className="font-medium text-pitch-200">{potmPerformance}</span>
+                    </>
+                  )}
                 </div>
               )}
 
