@@ -558,7 +558,11 @@ end $$;
 -- Privileges: ensure the service role (Edge Function writer) and clients have
 -- table access on fresh databases, so writes are not blocked by missing grants.
 -- ---------------------------------------------------------------------------
-grant all on all tables in schema public to service_role, anon, authenticated;
-grant all on all sequences in schema public to service_role, anon, authenticated;
-alter default privileges in schema public grant all on tables to service_role, anon, authenticated;
-alter default privileges in schema public grant all on sequences to service_role, anon, authenticated;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant select on all tables in schema public to anon, authenticated;
+grant usage on all sequences in schema public to anon, authenticated;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+alter default privileges in schema public grant select on tables to anon, authenticated;
+alter default privileges in schema public grant usage on sequences to anon, authenticated;

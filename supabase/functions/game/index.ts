@@ -160,6 +160,7 @@ function requireParticipant(state: RoomState, user: SessionUser): void {
  * or null when another writer won the race (caller reloads and retries).
  */
 async function commitState(code: string, expectedVersion: number, nextState: RoomState): Promise<boolean> {
+  nextState.version = expectedVersion + 1;
   const { error } = await admin.rpc('apply_game_state', {
     p_code: code,
     p_expected_version: expectedVersion,
