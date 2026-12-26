@@ -566,7 +566,7 @@ export default function Auction() {
                       <span className={`rounded-lg bg-gradient-to-r ${TIER_TONE[player.tier] ?? TIER_TONE.Silver} px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.12em]`}>{player.tier}</span>
                       {a.round === 2 && <span className="chip chip-gold !px-2 !py-0.5 !text-[9px]">Round 2 · re-auction</span>}
                       {player.isCustom && <span className="chip chip-slate !px-2 !py-0.5 !text-[9px]">Custom player</span>}
-                      {player.isSample && <span className="text-[9px] font-medium uppercase tracking-widest text-slate-500">Fictional sample data</span>}
+                      {player.isSample && <span className="text-[9px] font-medium uppercase tracking-widest text-slate-500">Gameplay ratings</span>}
                     </div>
                   </div>
 
@@ -593,6 +593,7 @@ export default function Auction() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <RoleBadge role={player.primaryRole} />
+                        <span className="chip chip-gold !px-2 !py-0.5 !text-[10px]">{player.playStyle}</span>
                         {player.secondaryRole && (
                           <span className="chip chip-slate !px-2 !py-0.5 !text-[10px]">
                             + {ROLE_CATEGORY[player.secondaryRole]}

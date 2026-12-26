@@ -384,7 +384,7 @@ export default function Results() {
                 </h2>
                 <p className="mt-1 text-xs text-slate-400">Batting, bowling and overall projections for every franchise. Higher is better on paper.</p>
               </div>
-              <span className="chip chip-slate !px-2 !py-1 !text-[9px]">Fictional sample ratings</span>
+              <span className="chip chip-slate !px-2 !py-1 !text-[9px]">Gameplay ratings</span>
             </div>
             <div className="mt-4 h-[280px] w-full sm:h-[310px]">
               <ResponsiveContainer width="100%" height="100%">

@@ -938,7 +938,7 @@ export function applyCommand(
       requireLobby(state);
       const p = state.roster.find((x) => x.id === command.playerId);
       if (!p) fail('NOT_FOUND', 'Player not found.', 404);
-      if (!p.isCustom) fail('NOT_CUSTOM', 'Only custom players can be removed from the roster. Sample players can be excluded from the pool instead.');
+      if (!p.isCustom) fail('NOT_CUSTOM', 'Only custom players can be removed from the roster. Roster players can be excluded from the pool instead.');
       state.roster = state.roster.filter((x) => x.id !== command.playerId);
       state.poolIds = state.poolIds.filter((id) => id !== command.playerId);
       return { state, changed: true };

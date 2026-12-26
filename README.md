@@ -7,7 +7,7 @@ A complete multiplayer IPL-style cricket auction and tournament simulator. Frien
 - **Default backend in this preview:** bundled Node server (`server/index.ts`) with file persistence, SSE live updates and a server-owned timer loop. No configuration needed.
 - **Supabase backend:** PostgreSQL schema + RLS + atomic RPC + Edge Function (`supabase/`) using the same shared rules engine, with anonymous Auth and Realtime. Requires a Supabase project of your own (see below).
 
-> **Sample data notice:** All players, names and ratings are **fictional scouting data** created for gameplay. They are not real players and not official cricket statistics. Every room generates its roster from this editable sample set, and hosts can edit ratings, change base prices, exclude players or add custom players.
+> **Player data notice:** Player names are real cricketers. Ratings, form and styles of play are gameplay values for this arena, not official career statistics. Every room generates its roster from this editable set, and hosts can edit ratings, change base prices, exclude players or add custom players.
 
 ---
 
@@ -80,7 +80,7 @@ shared/                 Framework-agnostic authoritative game core (TypeScript)
   types.ts              Domain types; money in Lakh
   format.ts             ₹ formatting, overs formatting, IDs
   bidding.ts            Settings defaults, bid increments, validateBid, max bid, purchase
-  catalog.ts            112 fictional sample players, randomPool, replacement players
+  catalog.ts            116 real cricketers (legends and modern stars) with styles of play, randomPool, replacement players
   simulation.ts         Seeded ball-by-ball match engine + scorecards
   tournament.ts         Fixtures, standings, NRR, playoffs, stats, awards
   commands.ts           applyCommand(): the single rules enforcement point + room creation/joining

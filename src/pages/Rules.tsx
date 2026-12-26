@@ -93,7 +93,7 @@ const SECTIONS = [
     title: 'Ratings, fairness & data',
     body: [
       SAMPLE_NOTE,
-      'Sample ratings are deterministic, editable scouting values — not real career statistics. The host can edit any rating or base price, exclude players from the pool, add custom players, or randomize the pool.',
+      'Ratings are gameplay values, not official cricket statistics. The host can edit any rating or base price, exclude players from the pool, add custom players, or randomize the pool.',
       'All money is stored as whole Lakh (₹1 Crore = 100 Lakh) to avoid rounding errors. Prices are always displayed in Crore, never millions.',
       'Auction sales, budgets, squads, player-of-the-match awards, points and Net Run Rate are computed and validated on the server. The browser never decides a winner.',
       'A squad rating in the results dashboard is a transparent projection for comparison only. It does not guarantee tournament performance.',

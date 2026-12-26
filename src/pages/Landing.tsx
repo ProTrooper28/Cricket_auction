@@ -167,7 +167,7 @@ function HeroAuctionPreview() {
               <p className="mt-1 text-sm font-semibold text-white">
                 {leader.name} <span className="text-gold-300">· {money(bid)}</span>
               </p>
-              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.25em] text-pitch-300">Sample preview · not live data</p>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.25em] text-pitch-300">Preview · gameplay ratings</p>
             </motion.div>
           )}
         </AnimatePresence>

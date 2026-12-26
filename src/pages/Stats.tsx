@@ -375,7 +375,7 @@ export default function Stats() {
                   </button>
                 ))}
               </div>
-              <span className="text-[11px] text-slate-500">Fictional sample players · simulated results</span>
+              <span className="text-[11px] text-slate-500">Real cricketers · gameplay ratings · simulated results</span>
             </div>
 
             {/* OVERVIEW */}

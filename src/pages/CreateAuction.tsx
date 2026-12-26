@@ -190,8 +190,8 @@ export default function CreateAuction() {
             <div className="panel-soft flex items-start gap-3 p-4 text-xs leading-relaxed text-slate-400">
               <Info size={16} className="mt-0.5 shrink-0 text-sky-300" />
               <p>
-                A balanced pool of fictional players is generated automatically for your room. In the lobby you can search the roster, exclude players,
-                edit ratings and base prices, add custom players, or randomize the pool. Sample ratings are gameplay values, not official statistics.
+                A pool of real cricketers (legends and modern stars) is generated automatically for your room. In the lobby you can search the roster, exclude players,
+                edit ratings and base prices, add custom players, or randomize the pool. Ratings are gameplay values, not official statistics.
               </p>
             </div>
 

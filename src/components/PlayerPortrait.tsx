@@ -16,8 +16,8 @@ const KITS: [string, string][] = [
 ];
 
 /**
- * A stylised illustrated player portrait. The arena uses fictional players, so
- * these SVG portraits are original illustrations rather than real photographs.
+ * A stylised illustrated player portrait. The arena uses real cricketer names
+ * with original SVG illustrations rather than real photographs.
  */
 export function PlayerPortrait({
   player,

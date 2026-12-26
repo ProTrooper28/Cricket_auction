@@ -82,7 +82,7 @@ export function PoolManager({ state }: { state: RoomState }) {
       const inPool = selectedSet.has(p.id);
       if (view === 'in' && !inPool) return false;
       if (view === 'out' && inPool) return false;
-      if (q && !`${p.name} ${p.country} ${p.tier} ${p.primaryRole}`.toLowerCase().includes(q)) return false;
+      if (q && !`${p.name} ${p.country} ${p.tier} ${p.primaryRole} ${p.playStyle}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [state.roster, roleFilter, natFilter, tierFilter, view, search, selectedSet]);
@@ -323,6 +323,7 @@ export function PoolManager({ state }: { state: RoomState }) {
                   </div>
                   <div className="mt-1.5 flex items-center gap-2">
                     <RoleBadge role={p.primaryRole} className="!px-1.5 !py-0.5 !text-[9px]" />
+                    <span className="truncate text-[9px] font-bold uppercase tracking-wide text-gold-300/90">{p.playStyle}</span>
                     <span className="mono text-[11px] font-bold text-gold-300">{money(p.basePrice)}</span>
                     <span className="mono ml-auto text-[11px] font-bold text-slate-200">{p.overall}<span className="text-[9px] font-medium text-slate-500"> OVR</span></span>
                   </div>
@@ -358,8 +359,8 @@ export function PoolManager({ state }: { state: RoomState }) {
       <div className="panel-soft flex items-start gap-2.5 p-4 text-[11px] leading-relaxed text-slate-500">
         <RefreshCw size={14} className="mt-0.5 shrink-0 text-slate-400" />
         <p>
-          Editing a sample player changes only this room’s copy. Excluded players stay in the roster and can be re-included at any time before the auction starts. The auction presents players
-          roughly by tier (Marquee first), with a seeded shuffle inside small blocks. Ratings are fictional sample scouting values.
+          Editing a roster player changes only this room’s copy. Excluded players stay in the roster and can be re-included at any time before the auction starts. The auction presents players
+          roughly by tier (Marquee first), with a seeded shuffle inside small blocks. Ratings are gameplay values, not official statistics.
         </p>
       </div>
 

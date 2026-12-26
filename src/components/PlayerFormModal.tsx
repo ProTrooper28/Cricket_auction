@@ -15,6 +15,7 @@ interface FormState {
   secondaryRole: Role | null;
   battingStyle: string;
   bowlingStyle: string;
+  playStyle: string;
   batting: number;
   bowling: number;
   power: number;
@@ -74,6 +75,7 @@ function defaultForm(role: Role = 'BAT'): FormState {
     secondaryRole: null,
     battingStyle: 'Right-hand bat',
     bowlingStyle: role === 'BOWL' || role === 'AR' ? 'Right-arm medium-fast' : 'Does not bowl',
+    playStyle: 'Balanced',
     batting: role === 'BOWL' ? 45 : 68,
     bowling: role === 'BOWL' ? 70 : role === 'AR' ? 66 : 35,
     power: role === 'BOWL' ? 48 : 68,
@@ -98,6 +100,7 @@ function fromPlayer(p: Player): FormState {
     secondaryRole: p.secondaryRole,
     battingStyle: p.battingStyle,
     bowlingStyle: p.bowlingStyle,
+    playStyle: p.playStyle,
     batting: p.batting,
     bowling: p.bowling,
     power: p.power,
@@ -179,6 +182,7 @@ export function PlayerFormModal({
       secondaryRole: form.secondaryRole === form.primaryRole ? null : form.secondaryRole,
       battingStyle: form.battingStyle,
       bowlingStyle: form.bowlingStyle,
+      playStyle: form.playStyle,
       batting: form.batting,
       bowling: form.bowling,
       power: form.power,
@@ -243,7 +247,7 @@ export function PlayerFormModal({
       open={open}
       onClose={saving ? () => undefined : onClose}
       title={mode === 'add' ? 'Add a custom player' : `Edit ${player?.name ?? 'player'}`}
-      subtitle={mode === 'add' ? 'Custom players live only in this room and can be removed before the auction.' : 'Changes apply to this room only. Sample ratings are gameplay values, not official statistics.'}
+      subtitle={mode === 'add' ? 'Custom players live only in this room and can be removed before the auction.' : 'Changes apply to this room only. Ratings are gameplay values, not official statistics.'}
       size="xl"
       footer={
         <>
@@ -273,7 +277,7 @@ export function PlayerFormModal({
           <div className="relative mx-auto h-[270px] w-full max-w-[250px] overflow-hidden rounded-2xl border border-white/10 bg-ink-950">
             <PlayerPortrait player={previewPlayer} className="h-full w-full" />
             <div className="absolute left-2.5 top-2.5 rounded-lg border border-white/10 bg-ink-950/80 px-2 py-1 font-mono text-xs font-bold text-gold-300 backdrop-blur">{overall} OVR</div>
-            {player?.isSample && <div className="absolute right-2.5 top-2.5 rounded-lg bg-ink-950/80 px-2 py-1 text-[9px] font-bold uppercase tracking-widest text-slate-300 backdrop-blur">Sample</div>}
+            {player?.isSample && <div className="absolute right-2.5 top-2.5 rounded-lg bg-ink-950/80 px-2 py-1 text-[9px] font-bold uppercase tracking-widest text-slate-300 backdrop-blur">Roster</div>}
           </div>
           <div className="mt-3 flex items-center justify-between gap-2">
             <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Illustrated portrait</span>
@@ -316,7 +320,27 @@ export function PlayerFormModal({
               <label className="field-label" htmlFor="pf-name">
                 Player name
               </label>
-              <input id="pf-name" className="field" value={form.name} onChange={(e) => set('name', e.target.value)} maxLength={40} placeholder="e.g. Kabir Deshmukh" />
+              <input id="pf-name" className="field" value={form.name} onChange={(e) => set('name', e.target.value)} maxLength={40} placeholder="e.g. Virat Kohli" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="field-label" htmlFor="pf-style">
+                Style of play
+              </label>
+              <input
+                id="pf-style"
+                className="field"
+                value={form.playStyle}
+                onChange={(e) => set('playStyle', e.target.value)}
+                maxLength={40}
+                placeholder="e.g. Aggressive, Defensive, Elegant, Finisher, Express Pace"
+                list="pf-style-options"
+              />
+              <datalist id="pf-style-options">
+                {['Aggressive', 'Defensive', 'Elegant', 'Balanced', 'Anchor', 'Finisher', 'Power-hitter', '360° Power', 'Express Pace', 'Left-arm Swing', 'Off-spin Control', 'Leg-spin Wizard', 'Mystery Spin', 'Death Specialist', 'Yorker Specialist'].map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+              <p className="mt-1 text-[10px] text-slate-500">Shown on the player card. The style is a label for how the player bats or bowls.</p>
             </div>
             <div>
               <label className="field-label" htmlFor="pf-country">
