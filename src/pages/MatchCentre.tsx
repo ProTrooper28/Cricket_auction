@@ -100,10 +100,10 @@ function ballTone(ev: BallEvent): string {
 }
 
 function ballTarget(ev: BallEvent): { l: number; t: number } {
-  if (ev.isWicket) return { l: 50, t: 32 };
+  if (ev.isWicket) return { l: 50, t: 30 };
   if (ev.runsBat === 6) return ev.ballInOver % 2 === 0 ? { l: 80, t: 12 } : { l: 20, t: 12 };
   if (ev.runsBat === 4) return ev.ballInOver % 2 === 0 ? { l: 91, t: 54 } : { l: 9, t: 54 };
-  if (ev.runsBat >= 2) return { l: 68, t: 60 };
+  if (ev.runsBat >= 2) return { l: 68, t: 62 };
   if (ev.runsBat === 1) return { l: 32, t: 46 };
   return { l: 50, t: 42 };
 }
@@ -123,6 +123,10 @@ function ChartTooltip({ active, payload, label, names }: { active?: boolean; pay
       ))}
     </div>
   );
+}
+
+function runsWord(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 interface MatchCentreViewProps {
@@ -546,6 +550,11 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     .filter((b: BowlingCard) => live.bowlers.has(b.playerId) || b.playerId === snapshot.bowlerId)
     .map((b) => ({ card: b, st: live.bowlers.get(b.playerId) ?? { balls: 0, runs: 0, wickets: 0 } }));
 
+  const liveBatsmen = [
+    strikerId ? { id: strikerId, name: strikerName, onStrike: true, st: striker ?? { runs: 0, balls: 0, fours: 0, sixes: 0, out: false } } : null,
+    nonStrikerId ? { id: nonStrikerId, name: nonStrikerName, onStrike: false, st: nonStriker ?? { runs: 0, balls: 0, fours: 0, sixes: 0, out: false } } : null,
+  ].filter((x): x is { id: string; name: string; onStrike: boolean; st: BatLive } => !!x);
+
   const dismissalText = (card: BattingCard, st: BatLive, atCrease: boolean): string => {
     if (st.out) return card.dismissal || 'out';
     if (atCrease) return 'not out';
@@ -563,7 +572,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const teamColorHex = (color: TeamColorKey | undefined) => COLORS[color ?? 'green']?.hex ?? '#5cf23c';
   const battColor = teamColorHex(battTeam?.color);
   const bowlColor = teamColorHex(bowlTeam?.color);
-  const partnershipsLine = `${live.partnership.runs} run${live.partnership.runs === 1 ? '' : 's'} off ${live.partnership.balls} ball${live.partnership.balls === 1 ? '' : 's'}`;
+  const partnershipsLine = `${runsWord(live.partnership.runs, 'run')} off ${runsWord(live.partnership.balls, 'ball')}`;
   const fowSoFar = snapshot.innings.fallOfWickets.filter((w) => w.balls <= snapshot.legalBalls);
 
   const lastBallInStep = lastStep && lastStep.events.length > 0 ? lastStep.events[lastStep.events.length - 1] : null;
@@ -574,6 +583,9 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
       lastBallInStep
     : null;
   const target = outcomeEvent ? ballTarget(outcomeEvent) : { l: 50, t: 42 };
+  const isWicketStep = !!outcomeEvent?.isWicket;
+  const boundaryRuns = outcomeEvent && !outcomeEvent.isWicket && (outcomeEvent.runsBat === 6 || outcomeEvent.runsBat === 4) ? outcomeEvent.runsBat : 0;
+  const runningRuns = outcomeEvent && !outcomeEvent.isWicket && outcomeEvent.runsBat >= 1 && outcomeEvent.runsBat <= 3 ? outcomeEvent.runsBat : 0;
   const highlightTone =
     highlight?.type === 'wicket'
       ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
@@ -587,16 +599,30 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const smallBtn = 'inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40';
 
   const currentOverLabel = live.currentOverBalls.length === 0 ? 'New over' : `Over ${(live.currentOverBalls[0]?.over ?? 0) + 1}`;
+  const outcomeText = outcomeEvent
+    ? outcomeEvent.isWicket
+      ? 'Wicket'
+      : outcomeEvent.runsBat === 6
+        ? 'Six'
+        : outcomeEvent.runsBat === 4
+          ? 'Four'
+          : outcomeEvent.extraType
+            ? `Extra · ${outcomeEvent.extraType}`
+            : runsWord(outcomeEvent.runsBat, 'run')
+    : '';
 
   return (
     <div className="min-h-screen bg-ink-950">
       <AppHeader backTo={backTarget} backLabel={backLabel} />
       <PageContainer>
-        {/* Match title */}
-        <div className="mb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-medium text-slate-200">{demo ? 'Demo match' : `${fixture.label} · Match ${fixture.matchNo}`}</span>
+        {/* Compact match header */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold text-white sm:text-2xl">
+              {teamAName} <span className="font-normal text-slate-500">vs</span> {teamBName}
+            </h1>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
+              <span>{demo ? 'Demo match' : `${fixture.label} · Match ${fixture.matchNo}`}</span>
               <span className="text-slate-600">·</span>
               <span>{pitchMeta.label}</span>
               <span className="text-slate-600">·</span>
@@ -607,90 +633,253 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   <span className="text-amber-300">Super Over</span>
                 </>
               )}
-            </div>
-            <div className="flex items-center gap-3">
-              <ConnectionPill status={connection} />
-              <span className="hidden text-xs text-slate-500 sm:inline">{demo ? 'Sample players' : 'Stored replay · result fixed by seed'}</span>
-            </div>
+            </p>
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-2xl font-bold text-white">
-              {teamAName} <span className="font-normal text-slate-500">vs</span> {teamBName}
-            </h1>
-            <span className="inline-flex items-center gap-2 text-xs text-slate-400">
+          <div className="flex items-center gap-3 text-xs text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
               <span className={`h-2 w-2 rounded-full ${finished ? 'bg-slate-500' : playing ? 'bg-emerald-400' : 'bg-amber-400'}`} />
               {finished ? (demo ? 'Demo replay complete' : 'Full replay complete') : playing ? 'Simulation playing' : 'Paused'}
             </span>
+            <ConnectionPill status={connection} />
           </div>
         </div>
 
-        {/* Playback controls */}
-        <section className={`${card} mb-4 p-3.5`}>
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="flex flex-wrap items-center gap-2">
-              <button onClick={togglePlay} className={`${primaryBtn} min-w-[104px] px-3.5 py-2 text-xs`} aria-label={playing ? 'Pause playback' : finished ? 'Replay from start' : 'Resume playback'}>
-                {playing ? <Pause size={14} /> : finished ? <RotateCcw size={14} /> : <Play size={14} />}
-                {playing ? 'Pause' : finished ? 'Replay' : 'Play'}
+        {/* Compact playback controls */}
+        <section className={`${card} mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2`}>
+          <div className="flex items-center gap-1.5">
+            <button onClick={togglePlay} className="inline-flex min-w-[96px] items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-emerald-950 transition hover:bg-emerald-400" aria-label={playing ? 'Pause playback' : finished ? 'Replay from start' : 'Resume playback'}>
+              {playing ? <Pause size={13} /> : finished ? <RotateCcw size={13} /> : <Play size={13} />}
+              {playing ? 'Pause' : finished ? 'Replay' : 'Play'}
+            </button>
+            <button onClick={() => restart(true)} className={smallBtn} title="Restart from the first ball">
+              <RotateCcw size={13} /> Restart
+            </button>
+            <button onClick={skipToEnd} disabled={finished} className={smallBtn} title="Skip to the final result">
+              <SkipForward size={13} /> Skip
+            </button>
+          </div>
+          <div className="inline-flex rounded-lg border border-white/10 bg-ink-950/60 p-1" role="group" aria-label="Playback speed">
+            {(['slow', 'normal', 'fast'] as Speed[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSpeed(s)}
+                aria-pressed={speed === s}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${speed === s ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'}`}
+              >
+                {SPEED_META[s].label}
               </button>
-              <button onClick={() => restart(true)} className={`${smallBtn}`} title="Restart from the first ball">
-                <RotateCcw size={13} /> Restart
-              </button>
-              <button onClick={skipToEnd} disabled={finished} className={`${smallBtn}`} title="Skip to the final result">
-                <SkipForward size={13} /> Skip to result
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">Speed</span>
-              <div className="inline-flex rounded-lg border border-white/10 bg-ink-950/60 p-1" role="group" aria-label="Playback speed">
-                {(['slow', 'normal', 'fast'] as Speed[]).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setSpeed(s)}
-                    aria-pressed={speed === s}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${speed === s ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'}`}
-                  >
-                    {SPEED_META[s].label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="min-w-0 flex-1">
-              <input
-                type="range"
-                min={0}
-                max={total}
-                step={1}
-                value={safeCursor}
-                onChange={(e) => scrub(Number(e.target.value))}
-                className="w-full accent-emerald-400"
-                aria-label="Replay position"
-                style={{ accentColor: '#34d399' }}
-              />
-              <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3 text-[11px] text-slate-500">
-                <span>{SPEED_META[speed].hint} · the result does not change with speed</span>
-                <span className="tabular-nums">
-                  {safeCursor}/{total} balls · {finished ? 'Result complete' : safeCursor === 0 ? 'Start of 1st innings' : `${oversFromBalls(snapshot.legalBalls)} overs bowled`}
-                </span>
-              </div>
-            </div>
+            ))}
+          </div>
+          <div className="flex min-w-[180px] flex-1 items-center gap-2">
+            <input
+              type="range"
+              min={0}
+              max={total}
+              step={1}
+              value={safeCursor}
+              onChange={(e) => scrub(Number(e.target.value))}
+              className="min-w-0 flex-1 accent-emerald-400"
+              aria-label="Replay position"
+              style={{ accentColor: '#34d399' }}
+            />
+            <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
+              {safeCursor}/{total} balls
+            </span>
           </div>
         </section>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-          {/* MAIN COLUMN */}
-          <div className="min-w-0 space-y-4">
-            {/* Score header */}
-            <section className={`${card} p-4 sm:p-5`}>
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {/* LEFT: animation first, scorecard below it */}
+          <div className="min-w-0 space-y-3">
+            {/* Live field animation */}
+            <section className={`${card} p-3`}>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-200">Live field</h2>
+                <span className="text-xs text-slate-400">
+                  {battTeam?.shortName} batting{bowlTeam ? ` · ${bowlTeam.shortName} bowling` : ''}
+                </span>
+              </div>
+
+              <div className="relative mx-auto h-[240px] w-full overflow-hidden rounded-lg border border-white/10 bg-[#0b1a16] sm:h-[275px] xl:h-[298px]">
+                <svg viewBox="0 0 400 250" className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <defs>
+                    <radialGradient id="turf" cx="50%" cy="45%" r="75%">
+                      <stop offset="0" stopColor="#22694a" />
+                      <stop offset="1" stopColor="#123d2c" />
+                    </radialGradient>
+                    <clipPath id="fieldClip">
+                      <ellipse cx="200" cy="125" rx="190" ry="114" />
+                    </clipPath>
+                  </defs>
+                  <rect width="400" height="250" fill="#0b1a16" />
+                  <ellipse cx="200" cy="125" rx="190" ry="114" fill="url(#turf)" />
+                  <g clipPath="url(#fieldClip)" opacity="0.06">
+                    {Array.from({ length: 10 }, (_, i) => (
+                      <rect key={i} x={i * 44 - 10} y="0" width="22" height="250" fill="#ffffff" />
+                    ))}
+                  </g>
+                  <ellipse cx="200" cy="125" rx="190" ry="114" fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="1.5" />
+                  <ellipse cx="200" cy="125" rx="146" ry="87" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="1" strokeDasharray="4 4" />
+                  {/* Pitch */}
+                  <rect x="184" y="92" width="32" height="78" rx="2" fill="#cbb38b" stroke="rgba(0,0,0,.25)" />
+                  <line x1="176" y1="104" x2="224" y2="104" stroke="rgba(255,255,255,.8)" strokeWidth="1.2" />
+                  <line x1="176" y1="158" x2="224" y2="158" stroke="rgba(255,255,255,.8)" strokeWidth="1.2" />
+                  <motion.g
+                    key={`stumps-${lastStep?.key ?? 0}`}
+                    animate={isWicketStep ? { rotate: [0, -14, 10, -6, 0] } : { rotate: 0 }}
+                    transition={{ duration: 0.5 }}
+                    style={{ transformOrigin: '200px 101px' }}
+                  >
+                    {[194, 198, 202, 206].map((x) => (
+                      <rect key={`s${x}`} x={x} y="98" width="1.5" height="6" fill="#f8fafc" />
+                    ))}
+                    <rect x="194" y="95" width="12" height="2" fill="#f8fafc" />
+                  </motion.g>
+                  {[194, 198, 202, 206].map((x) => (
+                    <rect key={`b${x}`} x={x} y="158" width="1.5" height="6" fill="#f8fafc" />
+                  ))}
+                  {isWicketStep && lastStep && (
+                    <motion.g key={`bails-${lastStep.key}`} initial={{ opacity: 1, x: 0, y: 0, rotate: 0 }} animate={{ opacity: 0, x: 18, y: -14, rotate: 50 }} transition={{ duration: 0.55, ease: 'easeOut' }} style={{ transformOrigin: '194px 96px' }}>
+                      <rect x="194" y="94" width="6" height="2" fill="#f8fafc" />
+                    </motion.g>
+                  )}
+                </svg>
+
+                {/* Fielders */}
+                {FIELDER_SPOTS.map((f, i) => (
+                  <div key={i} className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/60 ring-1 ring-black/30" style={{ left: `${f.l}%`, top: `${f.t}%` }} />
+                ))}
+
+                {/* Bowler */}
+                <div className="absolute left-[56%] top-[74%] -translate-x-1/2 -translate-y-1/2 text-center">
+                  <div className="mx-auto h-5 w-5 rounded-full border-2" style={{ borderColor: bowlColor, backgroundColor: `${bowlColor}33` }} />
+                  <p className="mt-0.5 max-w-[110px] truncate text-[10px] font-semibold text-white">{bowlerName}</p>
+                  <p className="text-[9px] text-slate-300">bowling</p>
+                </div>
+
+                {/* Batter (striker) */}
+                <motion.div
+                  key={`striker-${lastStep?.key ?? 0}`}
+                  animate={lastStep && !isWicketStep ? { scale: [1, 1.12, 1] } : { scale: 1 }}
+                  transition={{ duration: 0.35 }}
+                  className="absolute left-1/2 top-[27%] -translate-x-1/2 -translate-y-1/2"
+                >
+                  <div className="mx-auto h-5 w-5 rounded-full border-2" style={{ borderColor: battColor, backgroundColor: `${battColor}33` }} />
+                  <div className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink-950/75 px-1.5 py-0.5 text-center">
+                    <p className="max-w-[130px] truncate text-[10px] font-semibold leading-tight text-white">{strikerName}*</p>
+                    <p className="text-[9px] leading-tight text-slate-300">on strike</p>
+                  </div>
+                </motion.div>
+
+                {/* Non-striker */}
+                {nonStrikerId && (
+                  <div className="absolute left-[43%] top-[58%] -translate-x-1/2 -translate-y-1/2 text-center">
+                    <div className="mx-auto h-4 w-4 rounded-full border" style={{ borderColor: battColor, backgroundColor: `${battColor}22` }} />
+                    <p className="mt-0.5 max-w-[90px] truncate text-[9px] text-slate-200">{nonStrikerName}</p>
+                  </div>
+                )}
+
+                {/* Ball flight: release, pitch bounce, then target */}
+                <AnimatePresence>
+                  {lastStep && outcomeEvent && (
+                    <motion.div
+                      key={`ball-${lastStep.key}`}
+                      initial={{ left: '50%', top: '71%', opacity: 0, scale: 0.7 }}
+                      animate={{
+                        left: ['50%', '50%', `${target.l}%`],
+                        top: ['71%', '52%', `${target.t}%`],
+                        opacity: [0, 1, 1, 0.9],
+                        scale: [0.7, 0.9, 1.3, 0.85],
+                      }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.62, ease: 'easeOut', times: [0, 0.42, 1] }}
+                      className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 ring-2 ring-red-300/40"
+                    />
+                  )}
+                </AnimatePresence>
+
+                {/* Boundary ripple */}
+                {lastStep && boundaryRuns > 0 && (
+                  <motion.div
+                    key={`ripple-${lastStep.key}`}
+                    initial={{ scale: 0.2, opacity: 0.85 }}
+                    animate={{ scale: 2.8, opacity: 0 }}
+                    transition={{ duration: 0.7, ease: 'easeOut' }}
+                    className={`pointer-events-none absolute h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${boundaryRuns === 6 ? 'border-amber-300/80' : 'border-sky-300/80'}`}
+                    style={{ left: `${target.l}%`, top: `${target.t}%` }}
+                  />
+                )}
+
+                {/* Runners between the creases for 1-3 runs */}
+                {lastStep && runningRuns > 0 && (
+                  <>
+                    <motion.div
+                      key={`run-a-${lastStep.key}`}
+                      initial={{ top: '31%', left: '50%', opacity: 0 }}
+                      animate={{ top: ['31%', '58%'], opacity: [0, 1, 0.9, 0] }}
+                      transition={{ duration: 0.55, ease: 'easeInOut' }}
+                      className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
+                    />
+                    <motion.div
+                      key={`run-b-${lastStep.key}`}
+                      initial={{ top: '58%', left: '45%', opacity: 0 }}
+                      animate={{ top: ['58%', '31%'], opacity: [0, 1, 0.9, 0] }}
+                      transition={{ duration: 0.55, ease: 'easeInOut' }}
+                      className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80"
+                    />
+                  </>
+                )}
+
+                {/* Outcome flash */}
+                <AnimatePresence>
+                  {highlight && lastStep && (
+                    <motion.div
+                      key={`flash-${lastStep.key}`}
+                      initial={{ opacity: 0.35 }}
+                      animate={{ opacity: 0 }}
+                      transition={{ duration: 0.8 }}
+                      className={`pointer-events-none absolute inset-0 ${
+                        highlight.type === 'wicket' ? 'bg-rose-500/25' : highlight.type === 'six' ? 'bg-amber-400/20' : 'bg-sky-400/15'
+                      }`}
+                    />
+                  )}
+                </AnimatePresence>
+
+                {/* Ball label (top-left) */}
+                <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-white/10 bg-ink-950/75 px-2 py-1 text-[10px] font-medium text-slate-200">
+                  {outcomeEvent ? `${outcomeEvent.over}.${outcomeEvent.ballInOver} · ${outcomeEvent.label}` : 'Ready to bowl'}
+                </div>
+
+                {/* Outcome banner (top-centre) */}
+                <AnimatePresence>
+                  {highlight && lastStep && (
+                    <motion.div
+                      key={`banner-${lastStep.key}`}
+                      initial={{ opacity: 0, scale: 0.85, y: 6 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+                      className={`pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md border px-3 py-1 text-xs font-bold uppercase tracking-wide ${highlightTone}`}
+                    >
+                      {highlight.text}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </section>
+
+            {/* Score summary directly below the animation */}
+            <section className={`${card} p-3.5 sm:p-4`}>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[teamA, teamB].map((team, i) => {
                   if (!team) return null;
                   const active = battTeam?.id === team.id && !finished;
                   const score = regScore(team.id);
-                  const full = score.includes('/') || score === '—';
+                  const hasScore = score.includes('/');
                   return (
-                    <div key={team.id} className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 ${active ? 'border-emerald-400/35 bg-emerald-400/[0.05]' : 'border-white/[0.07]'}`}>
-                      <TeamBadge shortName={team.shortName} color={team.color} size={32} />
+                    <div key={team.id} className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${active ? 'border-emerald-400/35 bg-emerald-400/[0.05]' : 'border-white/[0.07]'}`}>
+                      <TeamBadge shortName={team.shortName} color={team.color} size={24} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-white">{team.name}</p>
                         <p className="text-[11px] text-slate-400">
@@ -699,7 +888,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className={`tabular-nums leading-tight text-white ${full ? 'text-lg font-bold sm:text-xl' : 'text-xs font-medium text-slate-400'}`}>{score}</p>
+                        <p className={`tabular-nums leading-tight ${hasScore ? 'text-base font-bold text-white' : 'text-[11px] font-medium text-slate-400'}`}>{score}</p>
                         {regOvers(team.id) && <p className="text-[11px] tabular-nums text-slate-500">{regOvers(team.id)}</p>}
                       </div>
                     </div>
@@ -707,31 +896,30 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                 })}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+              <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0">
                   <p className="text-xs text-slate-400">
                     {statusLabel}
                     {!finished && atBoundary ? ' · Innings break' : ''}
-                    {finished ? ' · Result confirmed' : ''}
                   </p>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="text-lg font-semibold text-slate-200">{battTeam?.shortName ?? 'TEAM'}</span>
-                    <span className="text-5xl font-bold leading-none tabular-nums text-white sm:text-6xl">
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                    <span className="text-base font-semibold text-slate-200">{battTeam?.shortName ?? 'TEAM'}</span>
+                    <span className="text-4xl font-bold leading-none tabular-nums text-white">
                       {snapshot.runs}
                       <span className="text-slate-500">/{snapshot.wickets}</span>
                     </span>
-                    <span className="text-sm tabular-nums text-slate-400">
+                    <span className="text-xs tabular-nums text-slate-400">
                       ({oversFromBalls(snapshot.legalBalls)} / {snapshot.totalOvers} ov)
                     </span>
                   </div>
-                  <p className="mt-2 text-sm text-slate-300">
+                  <p className="mt-1 text-xs leading-relaxed text-slate-300">
                     {finished ? (
                       <span className="font-semibold text-white">{result.resultText}</span>
                     ) : atBoundary ? (
                       chasing ? (
                         <>
-                          <span className="font-semibold text-white">{battTeam?.name}</span> need <span className="font-semibold text-white">{need}</span> run{need === 1 ? '' : 's'} from{' '}
-                          <span className="font-semibold text-white">{ballsLeft}</span> ball{ballsLeft === 1 ? '' : 's'} to win.
+                          <span className="font-semibold text-white">{battTeam?.name}</span> need <span className="font-semibold text-white">{need}</span> {need === 1 ? 'run' : 'runs'} from{' '}
+                          <span className="font-semibold text-white">{ballsLeft}</span> {ballsLeft === 1 ? 'ball' : 'balls'} to win.
                         </>
                       ) : (
                         <>Innings break. {battTeam?.name} are about to begin the chase.</>
@@ -741,8 +929,8 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                         <span className="font-semibold text-emerald-300">{battTeam?.name} have won the chase.</span>
                       ) : (
                         <>
-                          Need <span className="font-semibold text-white">{need}</span> run{need === 1 ? '' : 's'} from <span className="font-semibold text-white">{ballsLeft}</span> ball
-                          {ballsLeft === 1 ? '' : 's'} · {snapshot.wickets} wicket{snapshot.wickets === 1 ? '' : 's'} in hand
+                          Need <span className="font-semibold text-white">{need}</span> {need === 1 ? 'run' : 'runs'} from <span className="font-semibold text-white">{ballsLeft}</span> {ballsLeft === 1 ? 'ball' : 'balls'} ·{' '}
+                          {snapshot.wickets} {snapshot.wickets === 1 ? 'wicket' : 'wickets'} in hand
                         </>
                       )
                     ) : (
@@ -753,38 +941,23 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   </p>
                 </div>
 
-                <AnimatePresence>
-                  {highlight && lastStep && (
-                    <motion.div
-                      key={lastStep.key}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      className={`rounded-lg border px-3 py-2 text-right ${highlightTone}`}
-                    >
-                      <p className="text-lg font-bold leading-none">{highlight.text}</p>
-                      {highlight.sub && <p className="mt-1 hidden max-w-[260px] text-xs text-slate-300 sm:block">{highlight.sub}</p>}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {[
-                  ['Run rate', crr.toFixed(2)],
-                  [chasing ? 'Required rate' : 'Target', chasing ? (ballsLeft > 0 ? rrr.toFixed(2) : '—') : String(snapshot.runs + 1)],
-                  ['Partnership', partnershipsLine],
-                  ['Last wicket', fowSoFar.length ? `${fowSoFar[fowSoFar.length - 1].runs}/${fowSoFar[fowSoFar.length - 1].wicket} (${fowSoFar[fowSoFar.length - 1].over})` : '—'],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-lg border border-white/[0.07] bg-ink-950/40 px-3 py-2">
-                    <p className="text-[11px] text-slate-400">{label}</p>
-                    <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-white">{value}</p>
-                  </div>
-                ))}
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    ['Run rate', crr.toFixed(2)],
+                    [chasing ? 'Req. rate' : 'Target', chasing ? (ballsLeft > 0 ? rrr.toFixed(2) : '—') : String(snapshot.runs + 1)],
+                    ['Partnership', `${live.partnership.runs} (${live.partnership.balls})`],
+                    ['Last wkt', fowSoFar.length ? `${fowSoFar[fowSoFar.length - 1].runs}/${fowSoFar[fowSoFar.length - 1].wicket}` : '—'],
+                  ].map(([label, value]) => (
+                    <div key={label} className="min-w-0 rounded-md border border-white/[0.07] bg-ink-950/40 px-2 py-1.5">
+                      <p className="truncate text-[10px] text-slate-500">{label}</p>
+                      <p className="mt-0.5 truncate text-xs font-semibold tabular-nums text-white">{value}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {fowSoFar.length > 0 && (
-                <p className="mt-3 border-t border-white/[0.06] pt-2.5 text-[11px] leading-relaxed text-slate-400">
+                <p className="mt-2 border-t border-white/[0.06] pt-1.5 text-[11px] leading-relaxed text-slate-400">
                   <span className="text-slate-300">Fall of wickets:</span>{' '}
                   {fowSoFar.map((w, i) => (
                     <span key={w.wicket}>
@@ -796,182 +969,10 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               )}
             </section>
 
-            {/* Live field */}
-            <section className={`${card} p-4 sm:p-5`}>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-200">Live field</h2>
-                <span className="text-xs text-slate-400">
-                  {battTeam?.shortName} batting{bowlTeam ? ` · ${bowlTeam.shortName} bowling` : ''}
-                </span>
-              </div>
-
-              <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_230px]">
-                <div className="relative mx-auto aspect-[16/10] w-full max-w-[620px] overflow-hidden rounded-lg border border-white/10 bg-[#0b1a16]">
-                  <svg viewBox="0 0 400 250" className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                    <defs>
-                      <radialGradient id="turf" cx="50%" cy="45%" r="75%">
-                        <stop offset="0" stopColor="#22694a" />
-                        <stop offset="1" stopColor="#123d2c" />
-                      </radialGradient>
-                      <clipPath id="fieldClip">
-                        <ellipse cx="200" cy="125" rx="190" ry="114" />
-                      </clipPath>
-                    </defs>
-                    <rect width="400" height="250" fill="#0b1a16" />
-                    <ellipse cx="200" cy="125" rx="190" ry="114" fill="url(#turf)" />
-                    <g clipPath="url(#fieldClip)" opacity="0.06">
-                      {Array.from({ length: 10 }, (_, i) => (
-                        <rect key={i} x={i * 44 - 10} y="0" width="22" height="250" fill="#ffffff" />
-                      ))}
-                    </g>
-                    <ellipse cx="200" cy="125" rx="190" ry="114" fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="1.5" />
-                    <ellipse cx="200" cy="125" rx="146" ry="87" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="1" strokeDasharray="4 4" />
-                    {/* Pitch */}
-                    <rect x="184" y="92" width="32" height="78" rx="2" fill="#cbb38b" stroke="rgba(0,0,0,.25)" />
-                    <line x1="176" y1="104" x2="224" y2="104" stroke="rgba(255,255,255,.8)" strokeWidth="1.2" />
-                    <line x1="176" y1="158" x2="224" y2="158" stroke="rgba(255,255,255,.8)" strokeWidth="1.2" />
-                    {[194, 198, 202, 206].map((x) => (
-                      <rect key={`s${x}`} x={x} y="98" width="1.5" height="6" fill="#f8fafc" />
-                    ))}
-                    {[194, 198, 202, 206].map((x) => (
-                      <rect key={`b${x}`} x={x} y="158" width="1.5" height="6" fill="#f8fafc" />
-                    ))}
-                  </svg>
-
-                  {/* Fielders */}
-                  {FIELDER_SPOTS.map((f, i) => (
-                    <div key={i} className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/60" style={{ left: `${f.l}%`, top: `${f.t}%` }} />
-                  ))}
-
-                  {/* Bowler */}
-                  <div className="absolute left-1/2 top-[74%] -translate-x-1/2 -translate-y-1/2 text-center">
-                    <div className="mx-auto h-5 w-5 rounded-full border-2" style={{ borderColor: bowlColor, backgroundColor: `${bowlColor}33` }} />
-                    <p className="mt-0.5 max-w-[110px] truncate text-[10px] font-semibold text-white">{bowlerName}</p>
-                    <p className="text-[9px] text-slate-300">bowling</p>
-                  </div>
-
-                  {/* Batter (striker) */}
-                  <div className="absolute left-1/2 top-[31%] -translate-x-1/2 -translate-y-1/2 text-center">
-                    <div className="mx-auto h-5 w-5 rounded-full border-2" style={{ borderColor: battColor, backgroundColor: `${battColor}33` }} />
-                    <p className="mt-0.5 max-w-[110px] truncate text-[10px] font-semibold text-white">{strikerName}*</p>
-                    <p className="text-[9px] text-slate-300">on strike</p>
-                  </div>
-
-                  {/* Non-striker */}
-                  {nonStrikerId && (
-                    <div className="absolute left-[43%] top-[40%] -translate-x-1/2 -translate-y-1/2 text-center">
-                      <div className="mx-auto h-4 w-4 rounded-full border" style={{ borderColor: battColor, backgroundColor: `${battColor}22` }} />
-                      <p className="mt-0.5 max-w-[90px] truncate text-[9px] text-slate-200">{nonStrikerName}</p>
-                    </div>
-                  )}
-
-                  {/* Ball animation */}
-                  <AnimatePresence>
-                    {lastStep && outcomeEvent && (
-                      <motion.div
-                        key={lastStep.key}
-                        initial={{ left: '50%', top: '73%', opacity: 0, scale: 0.6 }}
-                        animate={{ left: `${target.l}%`, top: `${target.t}%`, opacity: [0, 1, 1, 0.9], scale: [0.6, 1, 1, 0.75] }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.55, ease: 'easeOut' }}
-                        className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-400 shadow"
-                      />
-                    )}
-                  </AnimatePresence>
-
-                  {/* Outcome flash */}
-                  <AnimatePresence>
-                    {highlight && lastStep && (
-                      <motion.div
-                        key={`flash-${lastStep.key}`}
-                        initial={{ opacity: 0.35 }}
-                        animate={{ opacity: 0 }}
-                        transition={{ duration: 0.8 }}
-                        className={`pointer-events-none absolute inset-0 ${
-                          highlight.type === 'wicket' ? 'bg-rose-500/25' : highlight.type === 'six' ? 'bg-amber-400/20' : 'bg-sky-400/15'
-                        }`}
-                      />
-                    )}
-                  </AnimatePresence>
-
-                  {outcomeEvent && (
-                    <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-white/10 bg-ink-950/75 px-2 py-1 text-[10px] font-medium text-slate-200">
-                      {outcomeEvent.isWicket ? 'Wicket' : outcomeEvent.runsBat === 6 ? 'Six' : outcomeEvent.runsBat === 4 ? 'Four' : outcomeEvent.extraType ? `Extra · ${outcomeEvent.extraType}` : `${outcomeEvent.runsBat} run${outcomeEvent.runsBat === 1 ? '' : 's'}`}
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="rounded-lg border border-white/[0.07] bg-ink-950/40 p-3">
-                    <p className="text-[11px] text-slate-400">On strike</p>
-                    <p className="mt-1 truncate text-sm font-semibold text-white">{strikerName}*</p>
-                    <p className="mt-0.5 text-xs tabular-nums text-slate-400">{striker ? `${striker.runs} (${striker.balls}) · ${striker.fours} fours · ${striker.sixes} sixes` : '—'}</p>
-                    {nonStrikerId && (
-                      <>
-                        <p className="mt-2 truncate text-xs font-medium text-slate-200">{nonStrikerName}</p>
-                        <p className="text-[11px] tabular-nums text-slate-400">{nonStriker ? `${nonStriker.runs} (${nonStriker.balls})` : '—'} · non-striker</p>
-                      </>
-                    )}
-                  </div>
-                  <div className="rounded-lg border border-white/[0.07] bg-ink-950/40 p-3">
-                    <p className="text-[11px] text-slate-400">Bowling now</p>
-                    <p className="mt-1 truncate text-sm font-semibold text-white">{bowlerName}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      {playerRole(snapshot.bowlerId)}
-                      {bowlTeam ? ` · ${bowlTeam.shortName}` : ''}
-                    </p>
-                    <p className="mt-1 text-xs tabular-nums text-slate-400">
-                      {bowlerStats ? `${bowlerStats.wickets}/${bowlerStats.runs} in ${oversFromBalls(bowlerStats.balls)} ov · Econ ${bowlerStats.balls > 0 ? ((bowlerStats.runs * 6) / bowlerStats.balls).toFixed(2) : '—'}` : '—'}
-                    </p>
-                    <p className="mt-1 text-[11px] text-slate-500">Maximum {maxPerBowler} overs per bowler</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* This over */}
-              <div className="mt-3 flex flex-col gap-2 rounded-lg border border-white/[0.07] bg-ink-950/40 px-3 py-2.5 sm:flex-row sm:items-center">
-                <span className="shrink-0 text-[11px] font-medium text-slate-400">{currentOverLabel}</span>
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                  {live.currentOverBalls.length === 0 ? (
-                    <span className="text-xs text-slate-500">{bowlerName} is ready to bowl</span>
-                  ) : (
-                    live.currentOverBalls.map((ev, i) => (
-                      <motion.span
-                        key={`${ev.over}-${ev.ballInOver}-${ev.label}-${i}`}
-                        initial={{ opacity: 0, scale: 1.3 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.2 }}
-                        className={`flex h-7 min-w-[28px] items-center justify-center rounded-md border px-1.5 text-[11px] font-semibold tabular-nums ${ballTone(ev)}`}
-                        title={ev.commentary}
-                      >
-                        {ev.label}
-                      </motion.span>
-                    ))
-                  )}
-                </div>
-                <span className="shrink-0 text-xs text-slate-400">
-                  Bowler: <span className="font-semibold text-white">{bowlerName}</span>
-                </span>
-              </div>
-
-              {result.superOver && (snapshot.isSuperOver || finished) && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2 text-xs text-amber-100">
-                  <span className="font-semibold">Super Over (attempt {result.superOver.attempt}):</span>
-                  {result.superOver.innings.map((inn, i) => (
-                    <span key={i} className="font-semibold tabular-nums">
-                      {teamFromRoster(state, inn.battingTeamId)?.shortName} {inn.runs}/{inn.wickets} ({oversFromBalls(inn.legalBalls)})
-                      {i === 0 ? ' · ' : ''}
-                    </span>
-                  ))}
-                  {result.superOver.winnerTeamId && <span>· {teamFromRoster(state, result.superOver.winnerTeamId)?.name} won the Super Over</span>}
-                </div>
-              )}
-            </section>
-
             {/* Batting scorecard */}
             <section className={`${card} overflow-hidden`}>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
-                <h2 className="text-sm font-semibold text-slate-200">Batting</h2>
+                <h2 className="text-sm font-semibold text-slate-200">Batting scorecard</h2>
                 <span className="text-xs text-slate-400">
                   {battTeam?.name} · {snapshot.runs}/{snapshot.wickets} after {oversFromBalls(snapshot.legalBalls)} overs
                 </span>
@@ -1034,8 +1035,10 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
             {/* Bowling scorecard */}
             <section className={`${card} overflow-hidden`}>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
-                <h2 className="text-sm font-semibold text-slate-200">Bowling</h2>
-                <span className="text-xs text-slate-400">{bowlTeam?.name} · max {maxPerBowler} overs per bowler</span>
+                <h2 className="text-sm font-semibold text-slate-200">Bowling scorecard</h2>
+                <span className="text-xs text-slate-400">
+                  {bowlTeam?.name} · max {maxPerBowler} overs per bowler
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[480px] text-sm">
@@ -1080,11 +1083,11 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
             </section>
 
             {/* Run progression */}
-            <section className={`${card} p-4 sm:p-5`}>
+            <section className={`${card} p-3.5 sm:p-4`}>
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-slate-200">Run progression</h2>
-                  <p className="mt-1 text-xs text-slate-400">Cumulative runs after each over. Regulation innings only.</p>
+                  <p className="mt-0.5 text-xs text-slate-400">Cumulative runs after each over. Regulation innings only.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
                   {[teamA, teamB].map((team, i) =>
@@ -1102,7 +1105,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   The chart appears once the first over is complete.
                 </div>
               ) : (
-                <div className="mt-3 h-[240px] w-full">
+                <div className="mt-3 h-[220px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData} margin={{ top: 6, right: 10, left: -20, bottom: 0 }}>
                       <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
@@ -1122,11 +1125,13 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
                 <div>
                   <h2 className="text-sm font-semibold text-slate-200">Ball-by-ball commentary</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Newest first · {safeCursor} of {total} deliveries shown</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Newest first · {safeCursor} of {total} deliveries shown
+                  </p>
                 </div>
                 <span className="text-[11px] text-slate-500">{demo ? 'Demo replay' : 'Stored replay'}</span>
               </div>
-              <div className="max-h-[380px] overflow-y-auto">
+              <div className="max-h-[360px] overflow-y-auto">
                 {commentary.length === 0 ? (
                   <p className="px-4 py-8 text-center text-xs text-slate-500">The first ball is about to be bowled.</p>
                 ) : (
@@ -1157,48 +1162,157 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
             </section>
           </div>
 
-          {/* RIGHT RAIL */}
-          <aside className="min-w-0 space-y-4">
-            <div className={`${card} p-4`}>
+          {/* RIGHT RAIL: live scorecard visible at the top */}
+          <aside className="min-w-0 space-y-3">
+            <section className={`${card} p-3.5`}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-200">Live scorecard</h2>
+                <span className="text-xs tabular-nums text-slate-400">
+                  {battTeam?.shortName} {snapshot.runs}/{snapshot.wickets} · {oversFromBalls(snapshot.legalBalls)} ov
+                </span>
+              </div>
+
+              <p className="mt-2.5 text-[11px] text-slate-500">Batting</p>
+              {liveBatsmen.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-500">Waiting for the first ball.</p>
+              ) : (
+                <table className="mt-1 w-full text-xs">
+                  <thead>
+                    <tr className="text-[10px] text-slate-500">
+                      <th className="py-1 pr-2 text-left font-medium">Batter</th>
+                      <th className="w-8 py-1 text-right font-medium">R</th>
+                      <th className="w-8 py-1 text-right font-medium">B</th>
+                      <th className="w-8 py-1 text-right font-medium">4s</th>
+                      <th className="w-8 py-1 text-right font-medium">6s</th>
+                      <th className="w-12 py-1 text-right font-medium">SR</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {liveBatsmen.map((b) => {
+                      const sr = b.st.balls > 0 ? ((b.st.runs / b.st.balls) * 100).toFixed(1) : '—';
+                      return (
+                        <tr key={b.id} className={`border-t border-white/[0.05] ${b.onStrike ? 'text-white' : 'text-slate-300'}`}>
+                          <td className="max-w-[140px] py-1.5 pr-2">
+                            <span className="flex items-center gap-1.5">
+                              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${b.onStrike ? 'bg-emerald-400' : 'bg-transparent'}`} />
+                              <span className="truncate font-medium">
+                                {b.name}
+                                {b.onStrike ? ' *' : ''}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="w-8 py-1.5 text-right font-semibold tabular-nums text-white">{b.st.runs}</td>
+                          <td className="w-8 py-1.5 text-right tabular-nums">{b.st.balls}</td>
+                          <td className="w-8 py-1.5 text-right tabular-nums">{b.st.fours}</td>
+                          <td className="w-8 py-1.5 text-right tabular-nums">{b.st.sixes}</td>
+                          <td className="w-12 py-1.5 text-right tabular-nums">{sr}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+
+              <div className="mt-3 border-t border-white/[0.07] pt-3">
+                <p className="text-[11px] text-slate-500">Bowling now</p>
+                <div className="mt-1 flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-white">{bowlerName}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {playerRole(snapshot.bowlerId)}
+                      {bowlTeam ? ` · ${bowlTeam.shortName}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2 grid grid-cols-4 gap-1.5 text-center">
+                  {[
+                    ['O', oversFromBalls(bowlerStats?.balls ?? 0)],
+                    ['R', String(bowlerStats?.runs ?? 0)],
+                    ['W', String(bowlerStats?.wickets ?? 0)],
+                    ['Econ', bowlerStats && bowlerStats.balls > 0 ? ((bowlerStats.runs * 6) / bowlerStats.balls).toFixed(2) : '—'],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-md border border-white/[0.07] bg-ink-950/40 px-1 py-1.5">
+                      <p className="text-[10px] text-slate-500">{label}</p>
+                      <p className="mt-0.5 text-xs font-semibold tabular-nums text-white">{value}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-500">Maximum {maxPerBowler} overs per bowler</p>
+              </div>
+
+              <div className="mt-3 border-t border-white/[0.07] pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-500">{currentOverLabel}</p>
+                  <p className="text-[11px] text-slate-500">vs {bowlerName}</p>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {live.currentOverBalls.length === 0 ? (
+                    <span className="text-xs text-slate-500">{bowlerName} is ready to bowl</span>
+                  ) : (
+                    live.currentOverBalls.map((ev, i) => (
+                      <motion.span
+                        key={`${ev.over}-${ev.ballInOver}-${ev.label}-${i}`}
+                        initial={{ opacity: 0, scale: 1.3 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.2 }}
+                        className={`flex h-6 min-w-[26px] items-center justify-center rounded-md border px-1.5 text-[11px] font-semibold tabular-nums ${ballTone(ev)}`}
+                        title={ev.commentary}
+                      >
+                        {ev.label}
+                      </motion.span>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {result.superOver && (snapshot.isSuperOver || finished) && (
+                <div className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2 text-[11px] leading-relaxed text-amber-100">
+                  <span className="font-semibold">Super Over (attempt {result.superOver.attempt}):</span>{' '}
+                  {result.superOver.innings.map((inn, i) => (
+                    <span key={i} className="font-semibold tabular-nums">
+                      {teamFromRoster(state, inn.battingTeamId)?.shortName} {inn.runs}/{inn.wickets} ({oversFromBalls(inn.legalBalls)})
+                      {i === 0 ? ' · ' : ' '}
+                    </span>
+                  ))}
+                  {result.superOver.winnerTeamId && <span>· {teamFromRoster(state, result.superOver.winnerTeamId)?.name} won</span>}
+                </div>
+              )}
+            </section>
+
+            <section className={`${card} p-3.5`}>
               <h2 className="text-sm font-semibold text-slate-200">Match information</h2>
-              <div className="mt-3 space-y-2.5 text-xs">
+              <div className="mt-2.5 space-y-2 text-xs">
                 {[
                   ['Fixture', demo ? 'Demo match' : fixture.label],
-                  ['Toss', `${tossWinner?.name ?? 'Team'} won the toss and chose to ${result.tossDecision}`],
+                  ['Toss', `${tossWinner?.name ?? 'Team'} chose to ${result.tossDecision}`],
                   ['Pitch', `${pitchMeta.label} · ${pitchMeta.short}`],
                   ['Format', `${result.format === '5v5' ? '5 vs 5' : '11 vs 11'} · ${result.overs} overs`],
-                  ['Teams', `${teamAName} vs ${teamBName}`],
                 ].map(([k, v]) => (
                   <div key={k} className="flex items-start justify-between gap-3">
                     <span className="shrink-0 text-slate-500">{k}</span>
                     <span className="text-right font-medium text-slate-200">{v}</span>
                   </div>
                 ))}
-              </div>
-              <div className="mt-3 rounded-lg border border-white/[0.07] bg-ink-950/40 px-3 py-2.5">
-                <p className="text-[11px] text-slate-500">Seed</p>
-                <p className="mt-0.5 break-all text-xs font-medium tabular-nums text-slate-200">{result.seed}</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  {demo ? 'Demo match with sample players.' : 'This seed and the stored squads generated the match ball by ball.'}
-                </p>
+                <div className="flex items-start justify-between gap-3">
+                  <span className="shrink-0 text-slate-500">Seed</span>
+                  <span className="text-right font-medium tabular-nums text-slate-200">{result.seed}</span>
+                </div>
               </div>
               {potm && (
-                <div className="mt-3 flex items-center gap-2.5 rounded-lg border border-white/[0.07] bg-ink-950/40 px-3 py-2.5">
-                  <Trophy size={15} className="shrink-0 text-amber-300" />
+                <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-white/[0.07] bg-ink-950/40 px-2.5 py-2">
+                  <Trophy size={14} className="shrink-0 text-amber-300" />
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-500">Player of the Match</p>
-                    <p className="truncate text-xs font-semibold text-white">{potm.name}</p>
-                    <p className="truncate text-[11px] text-slate-400">
-                      {potm.primaryRole === 'AR' ? 'All-rounder' : ROLE_CATEGORY[potm.primaryRole]} · {potm.country}
+                    <p className="text-[10px] text-slate-500">Player of the Match</p>
+                    <p className="truncate text-xs font-semibold text-white">
+                      {potm.name} <span className="font-normal text-slate-400">({potm.primaryRole === 'AR' ? 'All-rounder' : ROLE_CATEGORY[potm.primaryRole]})</span>
                     </p>
                   </div>
                 </div>
               )}
-            </div>
-
-            <div className={`${card} p-4 text-[11px] leading-relaxed text-slate-500`}>
-              Playback speed only changes how fast the stored balls appear. Pause or drag the slider at any time. The final scorecard and winner stay the same.
-            </div>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">
+                Speed only changes how fast the balls appear. The result stays the same.
+              </p>
+            </section>
 
             <div className="flex flex-wrap gap-2">
               <Link to={backTarget} className={`${smallBtn} flex-1`}>
@@ -1206,7 +1320,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               </Link>
               {demo ? (
                 <Link to="/create" className={`${smallBtn} flex-1`}>
-                  <BarChart3 size={13} /> Create your own auction
+                  <BarChart3 size={13} /> Create your auction
                 </Link>
               ) : (
                 <Link to={`/stats/${state.code}`} className={`${smallBtn} flex-1`}>
@@ -1214,7 +1328,6 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                 </Link>
               )}
             </div>
-
             {!demo && (
               <Link to="/demo" className="block text-center text-[11px] text-slate-500 underline-offset-2 hover:text-slate-300 hover:underline">
                 Watch a demo match
@@ -1250,15 +1363,13 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               </button>
               <p className="text-xs text-slate-400">Final result</p>
               {winningTeam ? (
-                <>
-                  <div className="mt-3 flex items-center gap-3">
-                    <TeamBadge shortName={winningTeam.shortName} color={winningTeam.color} size={52} />
-                    <div className="min-w-0">
-                      <h2 className="text-2xl font-bold leading-tight text-white sm:text-3xl">{winningTeam.name} win</h2>
-                      <p className="mt-1 text-sm text-slate-300">{result.resultText}</p>
-                    </div>
+                <div className="mt-3 flex items-center gap-3">
+                  <TeamBadge shortName={winningTeam.shortName} color={winningTeam.color} size={52} />
+                  <div className="min-w-0">
+                    <h2 className="text-2xl font-bold leading-tight text-white sm:text-3xl">{winningTeam.name} win</h2>
+                    <p className="mt-1 text-sm text-slate-300">{result.resultText}</p>
                   </div>
-                </>
+                </div>
               ) : (
                 <>
                   <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Match tied</h2>
