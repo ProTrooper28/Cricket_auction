@@ -18,10 +18,11 @@ import { oversFromBalls, PITCH_META } from '../../shared/format';
 
 type Speed = 'slow' | 'normal' | 'fast';
 
-const SPEED_META: Record<Speed, { label: string; hint: string; delay: number }> = {
-  slow: { label: 'Ball by ball', hint: 'Every delivery', delay: 950 },
-  normal: { label: 'Over by over', hint: 'One over per step', delay: 1600 },
-  fast: { label: 'Fast', hint: 'Quick simulation', delay: 140 },
+/** Every speed shows one ball at a time. Speed only changes the gap between balls. */
+const SPEED_META: Record<Speed, { label: string; hint: string; delay: number; ballMs: number }> = {
+  slow: { label: 'Slow', hint: 'One ball every second', delay: 1150, ballMs: 620 },
+  normal: { label: 'Normal', hint: 'One ball at a time, quick', delay: 500, ballMs: 380 },
+  fast: { label: 'Fast', hint: 'One ball at a time, very quick', delay: 240, ballMs: 220 },
 };
 
 const FIELDER_SPOTS = [
@@ -180,16 +181,6 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     });
     return items;
   }, [inningsSeq]);
-
-  /** For each event position, the position just after the end of that over. */
-  const overStep = useMemo<number[]>(() => {
-    const steps = new Array<number>(timeline.length);
-    for (let i = timeline.length - 1; i >= 0; i--) {
-      if (timeline[i].endOfOver) steps[i] = i + 1;
-      else steps[i] = steps[i + 1] ?? i + 1;
-    }
-    return steps;
-  }, [timeline]);
 
   const total = timeline.length;
   const safeCursor = Math.min(cursor, total);
@@ -350,7 +341,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     }
     const delay = SPEED_META[speed].delay;
     const id = window.setTimeout(() => {
-      const next = speed === 'slow' ? Math.min(total, safeCursor + 1) : Math.min(total, overStep[safeCursor] ?? safeCursor + 1);
+      const next = Math.min(total, safeCursor + 1);
       const items = timeline.slice(safeCursor, next);
       if (items.length === 0) {
         setPlaying(false);
@@ -362,7 +353,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
       if (next >= total) setPlaying(false);
     }, delay);
     return () => window.clearTimeout(id);
-  }, [playing, safeCursor, speed, timeline, overStep, total, result]);
+  }, [playing, safeCursor, speed, timeline, total, result]);
 
   // ---- Sounds
   useEffect(() => {
@@ -586,6 +577,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const isWicketStep = !!outcomeEvent?.isWicket;
   const boundaryRuns = outcomeEvent && !outcomeEvent.isWicket && (outcomeEvent.runsBat === 6 || outcomeEvent.runsBat === 4) ? outcomeEvent.runsBat : 0;
   const runningRuns = outcomeEvent && !outcomeEvent.isWicket && outcomeEvent.runsBat >= 1 && outcomeEvent.runsBat <= 3 ? outcomeEvent.runsBat : 0;
+  const animSec = SPEED_META[speed].ballMs / 1000;
   const highlightTone =
     highlight?.type === 'wicket'
       ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
@@ -687,6 +679,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               {safeCursor}/{total} balls
             </span>
           </div>
+          <span className="hidden text-[11px] text-slate-500 xl:inline">{SPEED_META[speed].hint}</span>
         </section>
 
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -728,7 +721,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   <motion.g
                     key={`stumps-${lastStep?.key ?? 0}`}
                     animate={isWicketStep ? { rotate: [0, -14, 10, -6, 0] } : { rotate: 0 }}
-                    transition={{ duration: 0.5 }}
+                    transition={{ duration: animSec * 0.8 }}
                     style={{ transformOrigin: '200px 101px' }}
                   >
                     {[194, 198, 202, 206].map((x) => (
@@ -740,7 +733,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     <rect key={`b${x}`} x={x} y="158" width="1.5" height="6" fill="#f8fafc" />
                   ))}
                   {isWicketStep && lastStep && (
-                    <motion.g key={`bails-${lastStep.key}`} initial={{ opacity: 1, x: 0, y: 0, rotate: 0 }} animate={{ opacity: 0, x: 18, y: -14, rotate: 50 }} transition={{ duration: 0.55, ease: 'easeOut' }} style={{ transformOrigin: '194px 96px' }}>
+                    <motion.g key={`bails-${lastStep.key}`} initial={{ opacity: 1, x: 0, y: 0, rotate: 0 }} animate={{ opacity: 0, x: 18, y: -14, rotate: 50 }} transition={{ duration: animSec * 0.85, ease: 'easeOut' }} style={{ transformOrigin: '194px 96px' }}>
                       <rect x="194" y="94" width="6" height="2" fill="#f8fafc" />
                     </motion.g>
                   )}
@@ -762,7 +755,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                 <motion.div
                   key={`striker-${lastStep?.key ?? 0}`}
                   animate={lastStep && !isWicketStep ? { scale: [1, 1.12, 1] } : { scale: 1 }}
-                  transition={{ duration: 0.35 }}
+                  transition={{ duration: animSec * 0.7 }}
                   className="absolute left-1/2 top-[27%] -translate-x-1/2 -translate-y-1/2"
                 >
                   <div className="mx-auto h-5 w-5 rounded-full border-2" style={{ borderColor: battColor, backgroundColor: `${battColor}33` }} />
@@ -793,7 +786,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                         scale: [0.7, 0.9, 1.3, 0.85],
                       }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: 0.62, ease: 'easeOut', times: [0, 0.42, 1] }}
+                      transition={{ duration: animSec, ease: 'easeOut', times: [0, 0.42, 1] }}
                       className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 ring-2 ring-red-300/40"
                     />
                   )}
@@ -805,7 +798,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     key={`ripple-${lastStep.key}`}
                     initial={{ scale: 0.2, opacity: 0.85 }}
                     animate={{ scale: 2.8, opacity: 0 }}
-                    transition={{ duration: 0.7, ease: 'easeOut' }}
+                    transition={{ duration: animSec * 1.1, ease: 'easeOut' }}
                     className={`pointer-events-none absolute h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${boundaryRuns === 6 ? 'border-amber-300/80' : 'border-sky-300/80'}`}
                     style={{ left: `${target.l}%`, top: `${target.t}%` }}
                   />
@@ -818,14 +811,14 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       key={`run-a-${lastStep.key}`}
                       initial={{ top: '31%', left: '50%', opacity: 0 }}
                       animate={{ top: ['31%', '58%'], opacity: [0, 1, 0.9, 0] }}
-                      transition={{ duration: 0.55, ease: 'easeInOut' }}
+                      transition={{ duration: animSec * 0.9, ease: 'easeInOut' }}
                       className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
                     />
                     <motion.div
                       key={`run-b-${lastStep.key}`}
                       initial={{ top: '58%', left: '45%', opacity: 0 }}
                       animate={{ top: ['58%', '31%'], opacity: [0, 1, 0.9, 0] }}
-                      transition={{ duration: 0.55, ease: 'easeInOut' }}
+                      transition={{ duration: animSec * 0.9, ease: 'easeInOut' }}
                       className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80"
                     />
                   </>
@@ -838,7 +831,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       key={`flash-${lastStep.key}`}
                       initial={{ opacity: 0.35 }}
                       animate={{ opacity: 0 }}
-                      transition={{ duration: 0.8 }}
+                      transition={{ duration: animSec * 1.2 }}
                       className={`pointer-events-none absolute inset-0 ${
                         highlight.type === 'wicket' ? 'bg-rose-500/25' : highlight.type === 'six' ? 'bg-amber-400/20' : 'bg-sky-400/15'
                       }`}
