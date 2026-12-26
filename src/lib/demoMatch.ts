@@ -26,6 +26,9 @@ export function buildDemoRoom(): { state: RoomState; fixture: Fixture } {
   const now = Date.now();
   const homePlayers = pickTeam(0);
   const awayPlayers = pickTeam(1);
+  // Demo: two players come into this match in good form from their last game.
+  if (homePlayers[0]) homePlayers[0].form = 93;
+  if (awayPlayers[0]) awayPlayers[0].form = 91;
   const seed = 20261226;
   const pitch = 'balanced' as const;
 

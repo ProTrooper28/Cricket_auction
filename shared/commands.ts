@@ -32,7 +32,7 @@ import {
 } from './bidding.ts';
 import { MIN_BASE_PRICE, clamp, oversForFormat, squadSize } from './format.ts';
 import { SAMPLE_PLAYERS, auctionOrder, makeReplacementPlayer, randomPool } from './catalog.ts';
-import { simulateMatch } from './simulation.ts';
+import { simulateMatch, updateFormFromMatch } from './simulation.ts';
 import {
   aggregatePlayerStats,
   aggregateTeamStats,
@@ -732,6 +732,8 @@ function simulateFixtureInState(state: RoomState, fixtureId: string, now: number
   fx.status = 'completed';
   fx.winnerTeamId = result.winnerTeamId;
   fx.loserTeamId = result.winnerTeamId === fx.homeTeamId ? fx.awayTeamId : result.winnerTeamId === fx.awayTeamId ? fx.homeTeamId : null;
+  // Good or poor performances change each player's form for the next match.
+  updateFormFromMatch(state.roster, result);
 
   progressPlayoffs(t, teamLites(state), t.seedBase);
 

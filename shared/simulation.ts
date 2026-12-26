@@ -93,9 +93,13 @@ export function bowlerAbility(p: Player): number {
   return p.bowling * 0.68 + Math.max(p.pace, p.spin) * 0.18 + p.consistency * 0.14;
 }
 
+/** A player at or above this form rating is shown as "In form". */
+export const IN_FORM_THRESHOLD = 85;
+
 function formFactor(form: number): number {
-  // Form moves ability by roughly ±6%. It matters, but never overpowers base ability.
-  return 1 + ((clamp(form, 30, 100) - 68) / 100) * 0.24;
+  // Form moves ability by roughly ±10%. A player in form has more confidence,
+  // finds the boundary more often and loses fewer wickets.
+  return 1 + ((clamp(form, 30, 100) - 68) / 100) * 0.32;
 }
 
 function roleOrder(role: Role): number {
@@ -1036,6 +1040,60 @@ export function simulateMatch(
     superOver,
     superOverCount,
   };
+}
+
+/**
+ * Update player form after a match, like confidence carried into the next game.
+ * A fifty or a hundred lifts the batter's form; cheap dismissals pull it down.
+ * Wickets and tight spells lift bowlers; expensive spells pull them down.
+ * Form drifts slowly back to the base value of 68 for players who do not play.
+ */
+export function updateFormFromMatch(roster: Player[], result: MatchResult): void {
+  const delta = new Map<string, number>();
+  const played = new Set<string>();
+  const add = (id: string, v: number) => delta.set(id, (delta.get(id) ?? 0) + v);
+
+  for (const inn of result.innings) {
+    for (const b of inn.batting) {
+      if (!b.didBat) continue;
+      played.add(b.playerId);
+      let d = 0;
+      if (b.runs >= 100) d += 22;
+      else if (b.runs >= 50) d += 16;
+      else if (b.runs >= 30) d += 8;
+      else if (b.runs >= 15) d += 3;
+      else if (b.runs === 0 && b.out) d -= 7;
+      else d -= 1;
+      if (b.balls >= 6) {
+        const sr = (b.runs / b.balls) * 100;
+        if (sr >= 150 && b.runs >= 20) d += 3;
+        else if (sr < 75 && b.runs < 20) d -= 2;
+      }
+      add(b.playerId, d);
+    }
+    for (const bw of inn.bowling) {
+      if (bw.balls === 0) continue;
+      played.add(bw.playerId);
+      const econ = bw.runsConceded / (bw.balls / 6);
+      let d = 0;
+      if (bw.wickets >= 4) d += 20;
+      else if (bw.wickets === 3) d += 14;
+      else if (bw.wickets === 2) d += 8;
+      else if (bw.wickets === 1) d += 3;
+      else d -= 2;
+      if (econ <= 6) d += 4;
+      else if (econ >= 10) d -= 4;
+      add(bw.playerId, d);
+    }
+  }
+
+  for (const p of roster) {
+    if (!played.has(p.id)) {
+      if (delta.size > 0) p.form = Math.round(clamp(p.form + (68 - p.form) * 0.04, 30, 100));
+      continue;
+    }
+    p.form = Math.round(clamp(p.form + (68 - p.form) * 0.12 + (delta.get(p.id) ?? 0), 30, 100));
+  }
 }
 
 function pickPlayerOfMatch(

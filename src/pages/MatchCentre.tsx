@@ -10,6 +10,7 @@ import { ErrorPanel, FullPageLoader } from '../components/ui';
 import { useRoom } from '../hooks/useRoom';
 import type { ConnectionStatus } from '../lib/backend';
 import { buildDemoRoom } from '../lib/demoMatch';
+import { IN_FORM_THRESHOLD } from '../../shared/simulation';
 import { useSoundStore } from '../store/soundStore';
 import { playSfx, type SfxName } from '../lib/sfx';
 import { COLORS, ROLE_CATEGORY } from '../../shared/types';
@@ -39,17 +40,39 @@ const FIELD_RY = 70;
 const RELEASE = { x: 240, y: 134 };
 const BOUNCE = { x: 240, y: 94 };
 
-const FIELDER_SPOTS = [
-  { x: 128, y: 66 },
-  { x: 180, y: 48 },
-  { x: 300, y: 48 },
-  { x: 352, y: 66 },
-  { x: 104, y: 100 },
-  { x: 376, y: 100 },
-  { x: 128, y: 138 },
-  { x: 350, y: 140 },
-  { x: 292, y: 156 },
+/** Fielders inside the 30-yard circle (drawn as rx 128, ry 50 around the middle). */
+const INNER_SPOTS = [
+  { x: 292, y: 76 },
+  { x: 188, y: 76 },
+  { x: 312, y: 106 },
+  { x: 168, y: 106 },
+  { x: 272, y: 54 },
+  { x: 208, y: 54 },
+  { x: 290, y: 144 },
 ];
+
+/** Fielders on the boundary rope, outside the circle. */
+const OUTER_SPOTS = [
+  { x: 336, y: 58 },
+  { x: 144, y: 58 },
+  { x: 376, y: 100 },
+  { x: 104, y: 100 },
+  { x: 300, y: 148 },
+  { x: 180, y: 146 },
+];
+
+/**
+ * Real field rules: in the powerplay only 2 fielders (1 in 5v5) are outside the circle.
+ * After the powerplay, 4 fielders (2 in 5v5) guard the boundary. The rest are inside.
+ * Positions rotate a little each over so the field moves.
+ */
+function fieldPositions(totalFielders: number, outsideCount: number, over: number): { x: number; y: number }[] {
+  const pick = (arr: { x: number; y: number }[], n: number, offset: number) =>
+    Array.from({ length: Math.max(0, Math.min(n, arr.length)) }, (_, i) => arr[(i + offset) % arr.length]);
+  const nOut = Math.max(0, Math.min(outsideCount, totalFielders, OUTER_SPOTS.length));
+  const nIn = Math.max(0, totalFielders - nOut);
+  return [...pick(OUTER_SPOTS, nOut, over % OUTER_SPOTS.length), ...pick(INNER_SPOTS, nIn, (over * 2) % INNER_SPOTS.length)];
+}
 
 const CROWD_PALETTE = ['#f8fafc', '#fbbf24', '#f472b6', '#38bdf8', '#a3e635', '#fb923c', '#c084fc', '#94a3b8'];
 
@@ -174,10 +197,12 @@ function buildFlight(ev: BallEvent): Flight {
     return shot(240 + side * 120, 68, 240 + side * 194, 100, { x: 240 + side * 174, y: 98 });
   }
   if (ev.runsBat >= 2) {
-    return shot(240 + side * 70, 106, 240 + side * 96, 150, null);
+    // Two or three runs: the ball is placed into the gap and goes to a boundary rider.
+    return shot(240 + side * 74, 96, side > 0 ? 336 : 144, 58, null);
   }
   if (ev.runsBat === 1) {
-    return shot(240 + side * 50, 86, 240 + side * 74, 64, null);
+    // Single: pushed into the infield ring.
+    return shot(240 + side * 34, 86, side > 0 ? 292 : 188, 76, null);
   }
   // Dot ball or extra: through to the keeper.
   return { xs: [RELEASE.x, BOUNCE.x, 240], ys: [RELEASE.y, BOUNCE.y, 56], rs: [1.4, 1.9, 1.7], os: [1, 1, 0.9], times: [0, 0.55, 1], ripple: null };
@@ -443,12 +468,16 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     if (!lastStep) return null;
     const evs = lastStep.events;
     const wicket = [...evs].reverse().find((e) => e.isWicket);
-    if (wicket) return { type: 'wicket' as const, text: 'Wicket', sub: wicket.commentary };
+    if (wicket) return { type: 'wicket' as const, text: 'Wicket' };
     const six = [...evs].reverse().find((e) => e.runsBat === 6);
-    if (six) return { type: 'six' as const, text: 'Six', sub: six.commentary };
+    if (six) return { type: 'six' as const, text: 'Six' };
     const four = [...evs].reverse().find((e) => e.runsBat === 4);
-    if (four) return { type: 'four' as const, text: 'Four', sub: four.commentary };
-    return null;
+    if (four) return { type: 'four' as const, text: 'Four' };
+    const last = evs[evs.length - 1];
+    if (!last) return null;
+    if (last.extraType) return { type: 'extra' as const, text: last.extraType === 'wide' ? 'Wide' : 'No ball' };
+    if (last.runsBat > 0) return { type: 'runs' as const, text: runsWord(last.runsBat, 'run') };
+    return { type: 'dot' as const, text: 'Dot ball' };
   }, [lastStep]);
 
   // ---- Playback timer: one ball per tick
@@ -676,6 +705,26 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const maxWickets = Math.max(0, snapshot.innings.batting.length - 1);
   const wicketsInHand = Math.max(0, maxWickets - snapshot.wickets);
 
+  // ---- Phase, field placement and in-form players
+  const powerplayOvers = snapshot.totalOvers <= 5 ? 1 : Math.min(6, Math.ceil(snapshot.totalOvers * 0.3));
+  const deathStartOver = snapshot.totalOvers - (snapshot.totalOvers <= 5 ? 1 : 4);
+  const currentOverIdx = finished ? snapshot.totalOvers - 1 : Math.min(snapshot.totalOvers - 1, Math.floor(snapshot.legalBalls / 6));
+  const livePhaseActive = !finished && !atBoundary && inningBreak === null;
+  const inPowerplay = livePhaseActive && currentOverIdx < powerplayOvers;
+  const inDeath = livePhaseActive && currentOverIdx >= deathStartOver;
+  const isShortFormat = result.format === '5v5';
+  const totalFielders = isShortFormat ? 3 : 9;
+  const outsideFielders = inPowerplay ? (isShortFormat ? 1 : 2) : isShortFormat ? 2 : 4;
+  const fielders = fieldPositions(totalFielders, outsideFielders, currentOverIdx);
+  const matchPlayerIds = new Set<string>();
+  for (const teamId of [fixture.homeTeamId, fixture.awayTeamId]) {
+    for (const pick of state.squads[teamId] ?? []) matchPlayerIds.add(pick.playerId);
+  }
+  const inFormPlayers = state.roster
+    .filter((p) => matchPlayerIds.has(p.id) && p.form >= IN_FORM_THRESHOLD)
+    .sort((a, b) => b.form - a.form)
+    .slice(0, 4);
+
   // Batting rows: every batter who has batted so far plus the current pair.
   const battingRows = snapshot.innings.batting
     .filter((b: BattingCard) => live.batters.has(b.playerId) || b.playerId === strikerId || b.playerId === nonStrikerId)
@@ -717,6 +766,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     : null;
   const flight = outcomeEvent ? buildFlight(outcomeEvent) : null;
   const isWicketStep = !!outcomeEvent?.isWicket;
+  const isDotStep = !!outcomeEvent && !outcomeEvent.isWicket && !outcomeEvent.extraType && outcomeEvent.runsBat === 0;
   const boundaryRuns = outcomeEvent && !outcomeEvent.isWicket && (outcomeEvent.runsBat === 6 || outcomeEvent.runsBat === 4) ? outcomeEvent.runsBat : 0;
   const runningRuns = outcomeEvent && !outcomeEvent.isWicket && outcomeEvent.runsBat >= 1 && outcomeEvent.runsBat <= 3 ? outcomeEvent.runsBat : 0;
   const animSec = SPEED_META[speed].ballMs / 1000;
@@ -735,7 +785,11 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
       ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
       : highlight?.type === 'six'
         ? 'border-amber-400/40 bg-amber-400/15 text-amber-200'
-        : 'border-sky-400/40 bg-sky-400/15 text-sky-200';
+        : highlight?.type === 'four'
+          ? 'border-sky-400/40 bg-sky-400/15 text-sky-200'
+          : highlight?.type === 'runs'
+            ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200'
+            : 'border-white/15 bg-ink-950/85 text-slate-300';
 
   const card = 'rounded-xl border border-white/10 bg-ink-900/60';
   const primaryBtn = 'inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50';
@@ -773,6 +827,12 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                 </>
               )}
             </p>
+            {inFormPlayers.length > 0 && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-300">
+                <span className="rounded border border-emerald-400/30 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">In form</span>
+                <span>{inFormPlayers.map((p) => p.name).join(' · ')}</span>
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-400">
             <span className="inline-flex items-center gap-1.5">
@@ -835,9 +895,20 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
             {/* Live field animation */}
             <section className={`${card} p-3`}>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-200">Live field</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-slate-200">Live field</h2>
+                  {inPowerplay && (
+                    <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                      Powerplay · over {currentOverIdx + 1} of {powerplayOvers}
+                    </span>
+                  )}
+                  {inDeath && (
+                    <span className="rounded border border-rose-400/30 bg-rose-400/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-rose-200">Death overs</span>
+                  )}
+                </div>
                 <span className="text-xs text-slate-400">
                   {battTeam?.shortName} batting{bowlTeam ? ` · ${bowlTeam.shortName} bowling` : ''}
+                  {livePhaseActive ? ` · ${outsideFielders} outside the circle` : ''}
                 </span>
               </div>
 
@@ -863,7 +934,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   <motion.g
                     key={`crowd-${lastStep?.key ?? 0}`}
                     initial={{ opacity: 0.85 }}
-                    animate={highlight ? { opacity: [0.78, 1, 0.82] } : { opacity: 0.85 }}
+                    animate={highlight && (highlight.type === 'wicket' || highlight.type === 'six' || highlight.type === 'four') ? { opacity: [0.78, 1, 0.82] } : { opacity: 0.85 }}
                     transition={{ duration: animSec * 1.7 }}
                   >
                     {CROWD_SEATS.map((s, i) => (
@@ -908,10 +979,23 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   )}
 
                   {/* Fielders and keeper */}
-                  {FIELDER_SPOTS.map((f, i) => (
-                    <StickFigure key={i} x={f.x} y={f.y} color={bowlColor} scale={0.82} />
+                  {fielders.map((f, i) => (
+                    <StickFigure key={`${i}-${f.x}-${f.y}`} x={f.x} y={f.y} color={bowlColor} scale={0.82} />
                   ))}
                   <StickFigure x={240} y={57} color={bowlColor} keeper scale={0.82} />
+                  {lastStep && isDotStep && (
+                    <motion.circle
+                      key={`keeper-${lastStep.key}`}
+                      cx={240}
+                      cy={57}
+                      initial={{ r: 2, opacity: 0.9 }}
+                      animate={{ r: 10, opacity: 0 }}
+                      transition={{ duration: animSec * 1.1, delay: animSec * 0.55, ease: 'easeOut' }}
+                      fill="none"
+                      stroke="#e2e8f0"
+                      strokeWidth="1.4"
+                    />
+                  )}
 
                   {/* Non-striker with bat */}
                   <g transform="translate(226 128)" opacity={wicketHold && incomingBatter && incomingBatter === nonStrikerId ? 0 : 1}>
@@ -1083,7 +1167,13 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       animate={{ opacity: 0 }}
                       transition={{ duration: animSec * 1.2 }}
                       className={`pointer-events-none absolute inset-0 ${
-                        highlight.type === 'wicket' ? 'bg-rose-500/25' : highlight.type === 'six' ? 'bg-amber-400/20' : 'bg-sky-400/15'
+                        highlight.type === 'wicket'
+                          ? 'bg-rose-500/25'
+                          : highlight.type === 'four'
+                            ? 'bg-sky-400/15'
+                            : highlight.type === 'six'
+                              ? 'bg-amber-400/20'
+                              : 'bg-transparent'
                       }`}
                     />
                   )}
@@ -1116,9 +1206,8 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     <motion.div
                       key={`wkt-${prevEvent.over}-${prevEvent.ballInOver}-${prevEvent.dismissedId}`}
                       initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.3, delay: 0.35 }}
+                      animate={{ opacity: 1, y: 0, transition: { duration: 0.3, delay: 0.35 } }}
+                      exit={{ opacity: 0, transition: { duration: 0.12 } }}
                       className="pointer-events-none absolute inset-x-2 bottom-2 z-[5] rounded-lg border border-rose-400/25 bg-ink-950/90 p-2.5 text-xs shadow-lg sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-11 sm:w-[240px]"
                     >
                       <div className="flex items-center justify-between gap-2">
