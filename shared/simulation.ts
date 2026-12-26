@@ -170,8 +170,8 @@ function teamSupport(team: SimTeam, attack: Player[]): { bat: number; bowl: numb
   const avgBat = batters.reduce((s, p) => s + batterAbility(p) * formFactor(p.form), 0) / batters.length;
   const avgBowl = attack.reduce((s, p) => s + bowlerAbility(p) * formFactor(p.form), 0) / Math.max(1, attack.length);
   return {
-    bat: clamp((avgBat - 71) * 0.13, -3.5, 3.5),
-    bowl: clamp((avgBowl - 73) * 0.13, -3.5, 3.5),
+    bat: clamp((avgBat - 75) * 0.27, -8, 8),
+    bowl: clamp((avgBowl - 77) * 0.27, -8, 8),
   };
 }
 
@@ -334,8 +334,23 @@ export function simulateInnings(cfg: InningsConfig): InningsResult {
   const settleBalls = totalOvers <= 5 ? 2 : 5;
   // Five-over games are a sprint: batters take more risks and wickets cost more.
   const shortFormat = totalOvers <= 5;
-  const shortBoundary = shortFormat ? 1.86 : 1;
-  const shortWicket = shortFormat ? 0.78 : 1;
+  const shortBoundary = shortFormat ? 2.0 : 1;
+  const shortWicket = shortFormat ? 1.0 : 1;
+
+  // Match-day form: every player can have a hot or a cold day.
+  const dayFactor = (): number => {
+    const base = 0.94 + rng.next() * 0.12;
+    const roll = rng.next();
+    if (roll < 0.12) return base * 1.13;
+    if (roll > 0.88) return base * 0.87;
+    return base;
+  };
+  const batterDay = new Map<string, number>();
+  for (const p of battingOrder) batterDay.set(p.id, dayFactor());
+  const bowlerDay = new Map<string, number>();
+  for (const p of bowlingTeam.players) bowlerDay.set(p.id, dayFactor());
+  // Conditions can play a little faster or slower than the pitch label suggests.
+  const boundaryMood = 0.94 + rng.next() * 0.12;
 
   const pushOverSummary = (bowler: Player) => {
     overSummaries.push({
@@ -447,12 +462,12 @@ export function simulateInnings(cfg: InningsConfig): InningsResult {
     }
 
     // Batting and bowling ability for this delivery.
-    const batRating = batterAbility(striker) * formFactor(striker.form) + cfg.batSupport + pm.batMod;
-    const bowlRating = bowlerAbility(bowler) * formFactor(bowler.form) + cfg.bowlSupport + pm.bowlMod;
+    const batRating = batterAbility(striker) * formFactor(striker.form) * (batterDay.get(striker.id) ?? 1) + cfg.batSupport + pm.batMod;
+    const bowlRating = bowlerAbility(bowler) * formFactor(bowler.form) * (bowlerDay.get(bowler.id) ?? 1) + cfg.bowlSupport + pm.bowlMod;
     // Compress large ability gaps with tanh. A stronger player stays ahead,
     // but a mismatch does not make an upset impossible.
     const rawDiff = batRating - bowlRating;
-    const diff = 12.5 * Math.tanh(rawDiff / 34);
+    const diff = 16 * Math.tanh(rawDiff / 46);
     const boundaryBoost = Math.exp(diff / 50);
     const powerFactor = 0.55 + striker.power / 115;
     const placeFactor = 0.7 + striker.batting / 260;
@@ -485,44 +500,77 @@ export function simulateInnings(cfg: InningsConfig): InningsResult {
     let boundaryAgg = 1;
     let wicketAgg = 1;
     let rotationAgg = 1;
+    const wkLeft = maxWickets - wickets;
+    const parRate = pitch === 'flat' ? 10.2 : pitch === 'bowler' ? 7.6 : 8.6;
 
     if (target !== null) {
       const rrr = (runsNeeded / ballsLeft) * 6;
-      const delta = rrr - 8.2;
-      boundaryAgg = clamp(1 + delta * 0.05, 0.72, 1.62);
-      wicketAgg = clamp(1 + delta * 0.032, 0.88, 1.45);
-      rotationAgg = clamp(1 - delta * 0.012, 0.9, 1.08);
-    } else {
-      if (phase === 'death') boundaryAgg = 1.14;
-      if (phase === 'middle') {
-        boundaryAgg = 0.96;
-        rotationAgg = 1.04;
+      // Fewer wickets in hand makes the same required rate harder to chase.
+      const wicketPressure = wkLeft <= 1 ? 1.8 : wkLeft <= 2 ? 1.0 : wkLeft <= 4 ? 0.4 : 0;
+      const delta = rrr + wicketPressure - parRate;
+      boundaryAgg = clamp(1 + delta * 0.055, 0.94, 1.85);
+      wicketAgg = clamp(1 + delta * 0.032, 0.8, 1.55);
+      rotationAgg = clamp(1 - delta * 0.008, 0.93, 1.05);
+      if (wkLeft <= 2 && rrr > parRate + 3) {
+        // Tail exposed with the rate climbing: swing hard, wickets fall.
+        boundaryAgg *= 1.12;
+        wicketAgg *= 1.2;
       }
-      if (wickets >= maxWickets - 2 && phase !== 'powerplay') {
-        boundaryAgg *= 1.08;
-        wicketAgg *= 1.04;
+      if (runsNeeded <= 18) {
+        // Close to the line: finish it, even with the tail exposed.
+        boundaryAgg *= 1.2;
+        wicketAgg *= 0.9;
+      }
+    } else {
+      if (phase === 'death') {
+        if (wkLeft >= 4) {
+          boundaryAgg = 1.3;
+          wicketAgg = 1.1;
+        } else if (wkLeft >= 2) {
+          boundaryAgg = 1.12;
+          wicketAgg = 1.12;
+        } else {
+          boundaryAgg = 0.98;
+          wicketAgg = 1.2;
+        }
+      }
+      if (phase === 'middle') {
+        boundaryAgg = 0.95;
+        rotationAgg = 1.05;
+        if (wkLeft >= 6) wicketAgg *= 0.94;
       }
     }
-    if (wickets >= maxWickets - 1) {
+    if (wkLeft <= 1) {
       // Last recognised pair: swing harder, risk rises.
       boundaryAgg *= 1.08;
       wicketAgg *= 1.08;
     }
     if (lastEventWasWicket) {
-      boundaryAgg *= 0.9;
-      wicketAgg *= 1.06;
+      boundaryAgg *= 0.88;
+      wicketAgg *= 1.1;
     }
-    if (ballsFacedFor(cardById, striker.id) < settleBalls) {
+    const bf = cardById[striker.id]?.balls ?? 0;
+    if (bf < settleBalls) {
       // New batter at the crease.
-      const bf = cardById[striker.id]?.balls ?? 0;
-      boundaryAgg *= 0.86 + bf * 0.03;
-      wicketAgg *= 1.1 - bf * 0.015;
+      boundaryAgg *= 0.84 + bf * 0.03;
+      wicketAgg *= 1.12 - bf * 0.015;
+    } else if (bf >= 14) {
+      // Set batter: timing and control improve.
+      boundaryAgg *= 1.06;
+      wicketAgg *= 0.93;
     }
-    const recentWickets = recentWicketBalls.filter((b) => legalBalls - b <= 12).length;
-    if (recentWickets >= 2) wicketAgg *= 1.07;
+    const recentWickets = recentWicketBalls.filter((b) => legalBalls - b <= 15).length;
+    if (recentWickets >= 2) {
+      boundaryAgg *= 0.86;
+      wicketAgg *= 1.16;
+    }
+    if (recentWickets >= 3) {
+      boundaryAgg *= 0.82;
+      wicketAgg *= 1.22;
+    }
 
-    let pW = 0.032 * Math.exp(-diff / 48) * pm.wicket * wicketPhase * wicketAgg * shortWicket;
-    pW = clamp(pW, 0.008, 0.22);
+    let pW = 0.04 * Math.exp(-diff / 48) * pm.wicket * wicketPhase * wicketAgg * shortWicket;
+    pW = clamp(pW, 0.01, 0.3);
 
     // Decide wicket first.
     const isWicket = rng.chance(pW);
@@ -597,8 +645,8 @@ export function simulateInnings(cfg: InningsConfig): InningsResult {
       }
     } else {
       // Boundary and run probabilities.
-      const p6 = 0.052 * boundaryBoost * pm.six * sixPhase * powerFactor * boundaryAgg * shortBoundary;
-      const p4 = 0.124 * boundaryBoost * pm.four * fourPhase * placeFactor * boundaryAgg * shortBoundary;
+      const p6 = 0.05 * boundaryBoost * boundaryMood * pm.six * sixPhase * powerFactor * boundaryAgg * shortBoundary;
+      const p4 = 0.118 * boundaryBoost * boundaryMood * pm.four * fourPhase * placeFactor * boundaryAgg * shortBoundary;
       const p3 = 0.008 * boundaryBoost * rotationAgg;
       const p2 = 0.052 * rotationAgg * twoPhase * (0.75 + striker.rotation / 220);
       const p1 = 0.322 * rotationAgg * onePhase * rotationFactor;
@@ -815,10 +863,18 @@ export function simulateMatch(
   const tossDecision: 'bat' | 'bowl' = rng.chance(batFirstProb) ? 'bat' : 'bowl';
   const firstTeam = tossDecision === 'bat' ? tossWinner : tossLoser;
   const secondTeam = firstTeam.id === homeTeam.id ? awayTeam : homeTeam;
-  // Day luck: a small, seeded team-level swing so underdogs can have a good day.
+  // Day luck: a seeded team-level swing. Most days are close to normal,
+  // but a team can have a hot day or a poor day that changes the match.
+  const dayShift = (): number => {
+    const base = (rng.next() - 0.5) * 3.4;
+    const roll = rng.next();
+    if (roll < 0.12) return base + 6;
+    if (roll > 0.88) return base - 5;
+    return base;
+  };
   const luckByTeam: Record<string, number> = {
-    [homeTeam.id]: (rng.next() - 0.5) * 4.4,
-    [awayTeam.id]: (rng.next() - 0.5) * 4.4,
+    [homeTeam.id]: dayShift(),
+    [awayTeam.id]: dayShift(),
   };
   const luckOf = (teamId: string) => luckByTeam[teamId] ?? 0;
 
