@@ -31,6 +31,8 @@ import { StadiumBackground } from '../components/StadiumBackground';
 import { Confetti } from '../components/Confetti';
 import { ErrorPanel, FullPageLoader, Spinner } from '../components/ui';
 import { useRoom } from '../hooks/useRoom';
+import type { ConnectionStatus } from '../lib/backend';
+import { buildDemoRoom } from '../lib/demoMatch';
 import { useSoundStore } from '../store/soundStore';
 import { playSfx, type SfxName } from '../lib/sfx';
 import { COLORS, ROLE_CATEGORY } from '../../shared/types';
@@ -125,10 +127,19 @@ function ChartTooltip({ active, payload, label, names }: { active?: boolean; pay
   );
 }
 
-export default function MatchCentre() {
-  const { code = '', fixtureId = '' } = useParams();
-  const { state, loading, error, errorCode, connection, refresh } = useRoom(code);
+interface MatchCentreViewProps {
+  code: string;
+  fixtureId: string;
+  state: RoomState | null;
+  loading: boolean;
+  error: string | null;
+  errorCode: string | null;
+  connection: ConnectionStatus;
+  refresh: (code?: string) => Promise<void>;
+  demo?: boolean;
+}
 
+function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, connection, refresh, demo = false }: MatchCentreViewProps) {
   const [speed, setSpeed] = useState<Speed>('normal');
   const [playing, setPlaying] = useState(true);
   const [cursor, setCursor] = useState(0);
@@ -440,7 +451,8 @@ export default function MatchCentre() {
     );
   }
 
-  const backTarget = state.tournament ? `/tournament/${state.code}` : `/results/${state.code}`;
+  const backTarget = demo ? '/' : state.tournament ? `/tournament/${state.code}` : `/results/${state.code}`;
+  const backLabel = demo ? 'Home' : state.tournament ? 'Tournament' : 'Results';
 
   if (!fixture || !result || !snapshot || inningsSeq.length < 2 || total === 0) {
     return (
@@ -565,7 +577,7 @@ export default function MatchCentre() {
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(92,242,60,.1),transparent_55%)]" />
 
       <div className="relative z-10">
-        <AppHeader backTo={backTarget} backLabel={state.tournament ? 'Tournament' : 'Results'} />
+        <AppHeader backTo={backTarget} backLabel={backLabel} />
         <PageContainer>
           {/* Broadcast strip */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -575,7 +587,7 @@ export default function MatchCentre() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-400" />
                 </span>
-                {finished ? 'FULL REPLAY' : playing ? 'MATCH CENTRE · LIVE' : 'MATCH CENTRE · PAUSED'}
+                {finished ? (demo ? 'DEMO REPLAY' : 'FULL REPLAY') : playing ? (demo ? 'DEMO MATCH · LIVE' : 'MATCH CENTRE · LIVE') : 'MATCH CENTRE · PAUSED'}
               </span>
               <span className="chip chip-slate">
                 {fixture.label} · Match {fixture.matchNo}
@@ -589,7 +601,7 @@ export default function MatchCentre() {
             <div className="flex items-center gap-2">
               <ConnectionPill status={connection} />
               <span className="hidden items-center gap-1.5 text-[11px] text-slate-500 sm:flex">
-                <Shield size={12} /> Stored replay · result fixed by seed
+                <Shield size={12} /> {demo ? 'Demo match · sample players' : 'Stored replay · result fixed by seed'}
               </span>
             </div>
           </div>
@@ -1137,7 +1149,7 @@ export default function MatchCentre() {
                     <p className="mt-0.5 text-[11px] text-slate-500">Newest first · {safeCursor} of {total} deliveries shown</p>
                   </div>
                   <span className="chip chip-slate !px-2 !py-0.5 !text-[9px]">
-                    <History size={10} /> Stored replay
+                    <History size={10} /> {demo ? 'Demo replay' : 'Stored replay'}
                   </span>
                 </div>
                 <div className="max-h-[420px] overflow-y-auto">
@@ -1295,9 +1307,15 @@ export default function MatchCentre() {
                 <Link to={backTarget} className="btn btn-ghost btn-sm flex-1">
                   <ArrowLeft size={13} /> Back to {state.tournament ? 'tournament' : 'results'}
                 </Link>
-                <Link to={`/stats/${state.code}`} className="btn btn-outline btn-sm flex-1">
-                  <BarChart3 size={13} /> Season stats
-                </Link>
+                {demo ? (
+                  <Link to="/create" className="btn btn-outline btn-sm flex-1">
+                    <BarChart3 size={13} /> Create your own auction
+                  </Link>
+                ) : (
+                  <Link to={`/stats/${state.code}`} className="btn btn-outline btn-sm flex-1">
+                    <BarChart3 size={13} /> Season stats
+                  </Link>
+                )}
               </div>
             </aside>
           </div>
@@ -1405,10 +1423,15 @@ export default function MatchCentre() {
                     <BarChart3 size={15} /> View scoreboard
                   </button>
                   <Link to={backTarget} className="btn btn-ghost">
-                    <ArrowLeft size={15} /> {state.tournament ? 'Tournament' : 'Results'}
+                    <ArrowLeft size={15} /> {backLabel}
                   </Link>
                 </div>
-                <p className="mt-3 text-[10px] text-slate-500">Seed <span className="mono text-slate-400">{result.seed}</span> · this result is stored on the server and replays identically at every speed.</p>
+                <p className="mt-3 text-[10px] text-slate-500">
+                  Seed <span className="mono text-slate-400">{result.seed}</span> ·{' '}
+                  {demo
+                    ? 'demo match with sample players. Create a room to run your own auction and season.'
+                    : 'this result is stored on the server and replays identically at every speed.'}
+                </p>
               </div>
             </motion.div>
           </motion.div>
@@ -1455,4 +1478,45 @@ export default function MatchCentre() {
       </AnimatePresence>
     </div>
   );
+}
+
+function LiveMatchCentre({ code, fixtureId }: { code: string; fixtureId: string }) {
+  const room = useRoom(code);
+  return (
+    <MatchCentreView
+      code={code}
+      fixtureId={fixtureId}
+      state={room.state}
+      loading={room.loading}
+      error={room.error}
+      errorCode={room.errorCode}
+      connection={room.connection}
+      refresh={room.refresh}
+    />
+  );
+}
+
+/** Public demo match: no room, no auction, same seeded simulation and replay animation. */
+export function DemoMatchCentre() {
+  const [demo] = useState(() => buildDemoRoom());
+  const noop = () => Promise.resolve();
+  return (
+    <MatchCentreView
+      code="DEMO"
+      fixtureId={demo.fixture.id}
+      state={demo.state}
+      loading={false}
+      error={null}
+      errorCode={null}
+      connection="live"
+      refresh={noop}
+      demo
+    />
+  );
+}
+
+export default function MatchCentre() {
+  const { code = '', fixtureId = '' } = useParams();
+  if ((!code && !fixtureId) || code.toUpperCase() === 'DEMO') return <DemoMatchCentre />;
+  return <LiveMatchCentre code={code} fixtureId={fixtureId} />;
 }

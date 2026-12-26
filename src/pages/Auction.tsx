@@ -425,21 +425,13 @@ export default function Auction() {
 
   return (
     <div className="relative min-h-[100dvh] bg-ink-950">
-      {/* Arena glow + subtle grid */}
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(92,242,60,.12),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(245,178,26,.07),transparent_50%)]" />
-      <div className="pointer-events-none fixed inset-0 bg-grid opacity-[0.35]" />
-
       {/* Compact header */}
       <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-ink-950/85 backdrop-blur-xl">
         <div className="mx-auto w-full max-w-4xl px-3 py-2 sm:px-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <Logo compact />
-            <span className="chip chip-red !border-red-400/35 !bg-red-500/15 !text-red-200">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-400" />
-              </span>
-              LIVE
+            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              Live
             </span>
             <span className="chip chip-slate font-mono tracking-[0.16em]">{state.code}</span>
             <ConnectionPill status={connection} />
@@ -468,7 +460,7 @@ export default function Auction() {
                 )}
               </span>
               <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
-                <div className="h-full rounded-full bg-gradient-to-r from-pitch-500 via-pitch-400 to-gold-300 transition-[width] duration-500" style={{ width: `${progress.percent}%` }} />
+                <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${progress.percent}%` }} />
               </div>
               <span className="mono shrink-0 text-[11px] font-bold text-slate-200">
                 LOT {a.currentPlayerId ? Math.min(a.index + 1, a.queue.length) : a.phase === 'needs_completion' ? '—' : 'DONE'} / {a.queue.length}
@@ -480,9 +472,9 @@ export default function Auction() {
           </div>
 
           {isHost && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-gold-400/20 bg-gold-400/[0.05] px-2 py-1.5">
-              <span className="mr-auto flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-gold-200">
-                <Crown size={12} className="text-gold-300" /> Host controls
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5">
+              <span className="mr-auto flex items-center gap-1.5 text-xs font-medium text-slate-300">
+                <Crown size={12} className="text-slate-400" /> Host controls
               </span>
               {a.phase === 'bidding' && (
                 <button onClick={hostPause} disabled={!!hostPending} className="btn btn-ghost btn-sm" title={a.paused ? 'Resume the countdown' : 'Pause the countdown and lock bidding'}>
@@ -494,7 +486,7 @@ export default function Auction() {
                 <button
                   onClick={hostAdvance}
                   disabled={!!hostPending || (a.phase === 'bidding' && a.paused)}
-                  className={`btn btn-sm ${a.phase === 'bidding' && advanceArmed ? 'btn-gold' : 'btn-outline'}`}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${a.phase === 'bidding' && advanceArmed ? 'border border-amber-400/40 bg-amber-400/15 text-amber-100' : 'border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'}`}
                   title={a.phase === 'bidding' ? 'Close this lot now — the leading bid wins, or UNSOLD if there are no bids' : a.phase === 'needs_completion' ? 'Allocate unsold or replacement players to finish every squad' : 'Skip the result hold and bring on the next player'}
                 >
                   {hostPending === 'advance' ? <Spinner className="h-3.5 w-3.5" /> : a.phase === 'bidding' ? <FastForward size={12} /> : a.phase === 'needs_completion' ? <Sparkles size={12} /> : <ArrowRight size={12} />}
@@ -507,7 +499,7 @@ export default function Auction() {
             </div>
           )}
           {isHost && a.phase === 'bidding' && advanceArmed && (
-            <p className="mt-1.5 text-[11px] text-gold-200">
+            <p className="mt-1.5 text-[11px] text-amber-200">
               Tap again to close bidding. {a.currentBidderId ? `${leader?.name ?? 'The leader'} buys ${player?.name ?? 'this player'} for ${money(a.currentBid)}.` : 'No bids — the player goes UNSOLD.'}
             </p>
           )}
@@ -518,7 +510,7 @@ export default function Auction() {
         {player ? (
           <>
             {/* Player summary */}
-            <div className="panel p-3">
+            <div className="rounded-xl border border-white/10 bg-ink-900/60 p-3">
               <div className="flex items-center gap-3">
                 <div className="h-20 w-[70px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-ink-950 sm:h-24 sm:w-[84px]">
                   <PlayerPortrait player={player} className="h-full w-full" />
@@ -526,13 +518,13 @@ export default function Auction() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <RoleBadge role={player.primaryRole} />
-                    <span className="chip chip-gold !px-2 !py-0.5 !text-[10px]">{player.playStyle}</span>
-                    <span className={`chip !px-2 !py-0.5 !text-[10px] ${player.nationality === 'India' ? 'chip-green' : 'chip-gold'}`}>
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-slate-300">{player.playStyle}</span>
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-slate-300">
                       {player.nationality === 'India' ? 'Indian' : 'Overseas'}
                     </span>
-                    {a.round === 2 && <span className="chip chip-gold !px-2 !py-0.5 !text-[9px]">Round 2</span>}
+                    {a.round === 2 && <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-slate-300">Round 2</span>}
                   </div>
-                  <h1 className="display mt-1 truncate text-2xl leading-tight text-white sm:text-3xl">{player.name}</h1>
+                  <h1 className="mt-1 truncate text-lg font-bold text-white sm:text-xl">{player.name}</h1>
                   <p className="mt-0.5 truncate text-[11px] text-slate-400">
                     {player.country} · {player.overall} OVR · Base {money(player.basePrice)}
                   </p>
@@ -541,11 +533,10 @@ export default function Auction() {
             </div>
 
             {/* Bid card */}
-            <div className="panel relative overflow-hidden p-3.5 sm:p-4">
-              <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-gold-400/[0.07] to-transparent" />
-              <div className="relative flex items-center justify-between gap-3">
+            <div className="rounded-xl border border-white/10 bg-ink-900/60 p-3.5 sm:p-4">
+              <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                  <p className="text-xs text-slate-400">
                     {a.currentBid > 0 ? 'Current highest bid' : a.phase === 'bidding' ? 'Opening price' : 'Final price'}
                   </p>
                   <AnimatePresence mode="popLayout" initial={false}>
@@ -555,7 +546,7 @@ export default function Auction() {
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -8, position: 'absolute' }}
                       transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                      className={`display mono mt-0.5 text-4xl leading-none sm:text-5xl ${a.currentBid > 0 ? 'text-gold-grad' : 'text-white'}`}
+                      className="mt-1 text-3xl font-bold leading-none tabular-nums text-white sm:text-4xl"
                       aria-live="polite"
                     >
                       {money(a.currentBid > 0 ? a.currentBid : player.basePrice)}
@@ -567,15 +558,15 @@ export default function Auction() {
                         key={leader.id + a.nonce}
                         initial={{ scale: 1.06 }}
                         animate={{ scale: 1 }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-gold-400/35 bg-gold-400/10 px-2 py-1 text-[11px] font-bold text-gold-100"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold text-slate-200"
                       >
-                        <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-gold-300/80">Leading</span>
+                        <span className="text-slate-400">Leading</span>
                         <TeamColourDot color={leader.color} />
                         {leader.shortName}
-                        {leader.userId === user?.id && <span className="chip chip-green !px-1.5 !py-0 !text-[8px]">YOU</span>}
+                        {leader.userId === user?.id && <span className="text-[10px] font-bold text-emerald-300">YOU</span>}
                       </motion.span>
                     ) : (
-                      <span className="chip chip-slate">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400">
                         <Hand size={11} /> No bids yet
                       </span>
                     )}
@@ -588,15 +579,15 @@ export default function Auction() {
                 </div>
                 <div className="shrink-0 text-center">
                   <AuctionClock auction={a} timerSec={timerSec} />
-                  <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
-                    {a.paused && a.phase === 'bidding' ? 'Paused' : a.phase === 'bidding' ? `Reset ${timerSec}s / bid` : a.phase === 'sold' ? 'SOLD' : a.phase === 'unsold' ? 'No bids' : ''}
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {a.paused && a.phase === 'bidding' ? 'Paused' : a.phase === 'bidding' ? `${timerSec}s per bid` : a.phase === 'sold' ? 'Sold' : a.phase === 'unsold' ? 'No bids' : ''}
                   </p>
                 </div>
               </div>
 
               {a.paused && a.phase === 'bidding' && (
-                <div className="relative mt-3 flex items-center gap-2 rounded-lg border border-gold-400/30 bg-gold-400/[0.08] px-3 py-2 text-[11px] font-semibold text-gold-100">
-                  <AlertTriangle size={13} className="text-gold-300" /> Paused by the host. Clock frozen at {Math.ceil(Math.max(0, a.timerRemainingMs) / 1000)}s.
+                <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] font-medium text-amber-100">
+                  <AlertTriangle size={13} className="text-amber-300" /> Paused by the host. Clock frozen at {Math.ceil(Math.max(0, a.timerRemainingMs) / 1000)}s.
                 </div>
               )}
 
@@ -633,7 +624,7 @@ export default function Auction() {
                   onClick={placeBid}
                   disabled={!canBid || bidPending || !!hostPending}
                   whileTap={canBid ? { scale: 0.985 } : undefined}
-                  className={`btn min-h-[52px] w-full text-base ${canBid ? 'btn-gold' : 'btn-ghost !cursor-not-allowed !opacity-60'}`}
+                  className={`inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 disabled:cursor-not-allowed disabled:opacity-50 ${canBid ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'border border-white/10 bg-white/[0.04] text-slate-300'}`}
                   title={!canBid && statusMessage ? statusMessage : canBid ? `Place the next valid bid of ${money(bidAmount)}` : undefined}
                 >
                   {bidPending ? <Spinner className="h-5 w-5 text-ink-950" /> : canBid ? <Gavel size={18} /> : <Ban size={16} />}
@@ -642,7 +633,7 @@ export default function Auction() {
                 <button
                   onClick={passBid}
                   disabled={!canPass || !!hostPending || bidPending}
-                  className={`btn min-h-[52px] sm:min-w-[120px] ${passArmed ? 'btn-danger' : 'btn-ghost'}`}
+                  className={`inline-flex min-h-[50px] items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[110px] ${passArmed ? 'border-red-400/40 bg-red-500/15 text-red-200' : 'border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'}`}
                   title={!canPass ? passDisabledReason || (passed ? 'You passed on this player this round.' : leading ? 'You hold the highest bid and cannot pass.' : 'Passing is not available now.') : 'Pass on this player. Passing is final for this round.'}
                 >
                   {hostPending === 'pass' ? <Spinner className="h-4 w-4" /> : <Hand size={16} />}
@@ -656,15 +647,15 @@ export default function Auction() {
                 </p>
               )}
               {!passed && statusMessage && (
-                <p className={`relative mt-2 text-[11px] leading-relaxed ${!bidInfo.ok && !canBid && a.phase === 'bidding' && !a.paused && !isExpired && myId ? 'text-gold-200' : 'text-slate-400'}`}>{statusMessage}</p>
+                <p className={`relative mt-2 text-[11px] leading-relaxed ${!bidInfo.ok && !canBid && a.phase === 'bidding' && !a.paused && !isExpired && myId ? 'text-amber-200' : 'text-slate-400'}`}>{statusMessage}</p>
               )}
             </div>
 
             {/* Teams + recent bids */}
             <div className="grid gap-2.5 sm:grid-cols-2">
-              <div className="panel p-3">
-                <h2 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-300">
-                  <Wallet size={13} className="text-pitch-400" /> Teams
+              <div className="rounded-xl border border-white/10 bg-ink-900/60 p-3">
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-200">
+                  <Wallet size={13} className="text-slate-400" /> Teams
                 </h2>
                 <div className="mt-2 grid gap-1.5">
                   {state.franchises.map((f) => (
@@ -682,12 +673,12 @@ export default function Auction() {
                 </div>
               </div>
 
-              <div className="panel p-3">
+              <div className="rounded-xl border border-white/10 bg-ink-900/60 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-300">
-                    <Gavel size={13} className="text-gold-300" /> Recent bids
+                  <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-200">
+                    <Gavel size={13} className="text-slate-400" /> Recent bids
                   </h2>
-                  <span className="chip chip-slate !px-2 !py-0 !text-[9px]">{liveBids.length}</span>
+                  <span className="text-xs text-slate-500">{liveBids.length}</span>
                 </div>
                 <div className="mt-2 space-y-1">
                   {liveBids.length === 0 ? (
@@ -701,11 +692,11 @@ export default function Auction() {
                       return (
                         <div
                           key={b.id}
-                          className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] ${i === 0 ? 'border-gold-400/35 bg-gold-400/[0.08]' : 'border-white/[0.05] bg-white/[0.02]'}`}
+                          className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] ${i === 0 ? 'border-emerald-400/25 bg-emerald-400/[0.06]' : 'border-white/[0.06] bg-transparent'}`}
                         >
                           <TeamColourDot color={f.color} />
-                          <span className="min-w-0 flex-1 truncate font-bold text-white">{f.shortName}</span>
-                          <span className={`mono shrink-0 font-bold ${i === 0 ? 'text-gold-200' : 'text-slate-300'}`}>{money(b.amount)}</span>
+                          <span className="min-w-0 flex-1 truncate font-semibold text-white">{f.shortName}</span>
+                          <span className={`shrink-0 font-semibold tabular-nums ${i === 0 ? 'text-white' : 'text-slate-400'}`}>{money(b.amount)}</span>
                         </div>
                       );
                     })
@@ -715,24 +706,24 @@ export default function Auction() {
             </div>
           </>
         ) : (
-          <div className="panel relative overflow-hidden p-6 text-center sm:p-8">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-gold-400/30 bg-gold-400/10 text-gold-300">
-              <Sparkles size={24} />
+          <div className="rounded-xl border border-white/10 bg-ink-900/60 p-6 text-center sm:p-8">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300">
+              <Sparkles size={20} />
             </div>
-            <h2 className="display mt-3 text-3xl text-white sm:text-4xl">SQUADS NEED A FINAL TOUCH</h2>
+            <h2 className="mt-3 text-2xl font-bold text-white">Squads need a final touch</h2>
             <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-slate-400">
               {a.phase === 'needs_completion'
                 ? 'All lots are done, but some squads are still short of players. The host can allocate unsold players and replacements to finish every squad.'
                 : 'The auction is wrapping up.'}
             </p>
             {a.phase === 'needs_completion' && isHost ? (
-              <button onClick={hostAdvance} disabled={!!hostPending} className="btn btn-gold mx-auto mt-4">
+              <button onClick={hostAdvance} disabled={!!hostPending} className="mx-auto mt-4 flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-400 disabled:opacity-50">
                 {hostPending === 'advance' ? <Spinner className="h-4 w-4 text-ink-950" /> : <Sparkles size={16} />}
                 {hostPending === 'advance' ? 'Completing squads…' : 'Complete squads'}
               </button>
             ) : (
               <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-300">
-                <Clock3 size={13} className="text-gold-300" /> Waiting for the host…
+                <Clock3 size={13} className="text-slate-400" /> Waiting for the host…
               </p>
             )}
           </div>
@@ -751,26 +742,24 @@ export default function Auction() {
             role="status"
             aria-live="assertive"
           >
-            <Confetti count={140} origin="center" duration={3.2} />
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(245,178,26,.22),transparent_60%)]" />
+            <Confetti count={100} origin="center" duration={3.2} />
             <motion.div
-              initial={{ scale: 0.72, rotateX: 25, y: 30, opacity: 0 }}
-              animate={{ scale: 1, rotateX: 0, y: 0, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 22 }}
-              className="relative w-full max-w-xl overflow-hidden rounded-[28px] border border-gold-400/45 bg-gradient-to-b from-[#1a1405] via-ink-900 to-ink-950 p-6 text-center shadow-[0_0_100px_-20px_rgba(245,178,26,.65)] sm:p-8"
+              initial={{ scale: 0.85, y: 20, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+              className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-white/15 bg-ink-900 p-6 text-center sm:p-8"
             >
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-gold-300 to-transparent" />
-              <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.32em] text-gold-300/80">
-                <Sparkles size={13} /> Auction result <Sparkles size={13} />
+              <div className="flex items-center justify-center gap-2 text-xs font-medium text-slate-400">
+                <Sparkles size={12} /> Auction result
               </div>
               <motion.h2
-                initial={{ scale: 2.2, opacity: 0, letterSpacing: '0.25em' }}
-                animate={{ scale: 1, opacity: 1, letterSpacing: '0.06em' }}
-                transition={{ delay: 0.06, type: 'spring', stiffness: 260, damping: 18 }}
-                className="display mt-1 text-[72px] leading-[0.88] text-gold-grad drop-shadow-[0_8px_30px_rgba(245,178,26,.35)] sm:text-[104px]"
+                initial={{ scale: 1.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ delay: 0.06, type: 'spring', stiffness: 300, damping: 22 }}
+                className="mt-2 text-5xl font-extrabold tracking-tight text-white sm:text-6xl"
               >
-                SOLD!
+                Sold!
               </motion.h2>
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16 }} className="mt-2">
                 <div className="mx-auto flex max-w-md items-center justify-center gap-3">
@@ -788,13 +777,13 @@ export default function Auction() {
                   <div className="flex items-center gap-2.5">
                     <TeamBadge shortName={soldFranchise.shortName} color={soldFranchise.color} size={36} />
                     <div className="text-left">
-                      <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">Sold to</p>
-                      <p className="text-sm font-extrabold text-white sm:text-base">{soldFranchise.name}</p>
+                      <p className="text-xs text-slate-400">Sold to</p>
+                      <p className="text-sm font-bold text-white sm:text-base">{soldFranchise.name}</p>
                     </div>
                   </div>
                   <div className="text-center sm:text-right">
-                    <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">Final bid</p>
-                    <p className="mono text-2xl font-bold leading-tight text-gold-200 sm:text-3xl">{money(latestSale.price)}</p>
+                    <p className="text-xs text-slate-400">Final bid</p>
+                    <p className="text-2xl font-bold leading-tight tabular-nums text-white sm:text-3xl">{money(latestSale.price)}</p>
                   </div>
                 </div>
                 <p className="mt-3 text-[11px] text-slate-500">
@@ -816,25 +805,23 @@ export default function Auction() {
             role="status"
             aria-live="assertive"
           >
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(148,163,184,.12),transparent_60%)]" />
             <motion.div
-              initial={{ scale: 0.8, y: 24, opacity: 0 }}
+              initial={{ scale: 0.85, y: 20, opacity: 0 }}
               animate={{ scale: 1, y: 0, opacity: 1 }}
-              exit={{ scale: 0.92, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 280, damping: 22 }}
-              className="relative w-full max-w-xl overflow-hidden rounded-[28px] border border-white/15 bg-gradient-to-b from-ink-800 via-ink-900 to-ink-950 p-6 text-center shadow-[0_0_90px_-25px_rgba(148,163,184,.4)] sm:p-8"
+              exit={{ scale: 0.95, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+              className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-white/15 bg-ink-900 p-6 text-center sm:p-8"
             >
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-slate-400/70 to-transparent" />
-              <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.32em] text-slate-400">
-                <XCircle size={13} /> Auction result
+              <div className="flex items-center justify-center gap-2 text-xs font-medium text-slate-400">
+                <XCircle size={12} /> Auction result
               </div>
               <motion.h2
-                initial={{ scale: 1.7, opacity: 0 }}
+                initial={{ scale: 1.4, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                transition={{ delay: 0.05, type: 'spring', stiffness: 240, damping: 20 }}
-                className="display mt-1 text-[64px] leading-[0.88] text-slate-200 sm:text-[92px]"
+                transition={{ delay: 0.05, type: 'spring', stiffness: 260, damping: 22 }}
+                className="mt-2 text-4xl font-extrabold tracking-tight text-slate-200 sm:text-5xl"
               >
-                UNSOLD
+                Unsold
               </motion.h2>
               <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
                 <div className="mx-auto flex max-w-sm items-center justify-center gap-3">
@@ -883,7 +870,7 @@ export default function Auction() {
           Every sold player returns to the pool, all purses reset to their starting value, and every franchise goes back to the lobby. Other participants stay in the room. Use this only when something needs to be fixed before
           bidding again.
         </p>
-        <p className="mt-3 rounded-xl border border-gold-400/20 bg-gold-400/[0.06] px-3 py-2 text-xs text-gold-100">
+        <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-300">
           You can then edit settings, change the player pool, or start a fresh auction. Everyone except you must press Ready again.
         </p>
       </Modal>
@@ -911,22 +898,22 @@ function TeamStrip({
   const picks = state.squads[franchise.id] ?? [];
   return (
     <div
-      className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 ${
-        isLeader ? 'border-gold-400/50 bg-gold-400/[0.08]' : isMine ? 'border-pitch-400/40 bg-pitch-400/[0.05]' : 'border-white/[0.06] bg-white/[0.02]'
+      className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${
+        isLeader ? 'border-emerald-400/30 bg-emerald-400/[0.06]' : isMine ? 'border-white/15 bg-white/[0.05]' : 'border-white/[0.07] bg-transparent'
       } ${passedNow && !isLeader ? 'opacity-50' : ''}`}
     >
       <TeamBadge shortName={franchise.shortName} color={franchise.color} size={24} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1 truncate text-[11px] font-bold text-white">
           <span className="truncate">{franchise.name}</span>
-          {isHostTeam && <Crown size={10} className="shrink-0 text-gold-300" />}
-          {isMine && <span className="shrink-0 text-[9px] font-bold text-pitch-300">YOU</span>}
+          {isHostTeam && <Crown size={10} className="shrink-0 text-slate-400" />}
+          {isMine && <span className="shrink-0 text-[10px] font-bold text-emerald-300">YOU</span>}
         </p>
         <p className="truncate text-[9px] text-slate-500">
           {picks.length}/{size} squad{isLeader ? ' · Leading' : passedNow ? ' · Passed' : ''}
         </p>
       </div>
-      <span className={`mono shrink-0 text-[11px] font-bold ${isLeader ? 'text-gold-200' : 'text-slate-200'}`}>{money(franchise.purseRemaining)}</span>
+      <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-200">{money(franchise.purseRemaining)}</span>
     </div>
   );
 }

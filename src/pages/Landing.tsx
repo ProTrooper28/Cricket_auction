@@ -10,6 +10,7 @@ import {
   Globe2,
   Layers,
   Play,
+  PlayCircle,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -281,6 +282,9 @@ export default function Landing() {
               <button onClick={() => navigate('/join')} className="btn btn-outline btn-lg w-full sm:w-auto">
                 <Users size={18} /> Join an Existing Auction
               </button>
+              <Link to="/demo" className="btn btn-ghost btn-lg w-full sm:w-auto">
+                <PlayCircle size={18} /> Watch demo match
+              </Link>
             </motion.div>
 
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 0.6 }} className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">

@@ -117,6 +117,7 @@ function AnimatedRoutes() {
         <Route path="/results/:code" element={<PageFade><Results /></PageFade>} />
         <Route path="/tournament/:code" element={<PageFade><Tournament /></PageFade>} />
         <Route path="/match/:code/:fixtureId" element={<PageFade><MatchCentre /></PageFade>} />
+        <Route path="/demo" element={<PageFade><MatchCentre /></PageFade>} />
         <Route path="/stats/:code" element={<PageFade><Stats /></PageFade>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
