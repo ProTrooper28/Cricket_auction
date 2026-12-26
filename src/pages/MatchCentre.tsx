@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowLeft, BarChart3, Pause, Play, RotateCcw, SkipForward, Trophy, X } from 'lucide-react';
@@ -8,13 +8,15 @@ import { TeamBadge } from '../components/TeamBadge';
 import { Confetti } from '../components/Confetti';
 import { ErrorPanel, FullPageLoader } from '../components/ui';
 import { useRoom } from '../hooks/useRoom';
-import type { ConnectionStatus } from '../lib/backend';
+import { errorMessage, type ConnectionStatus } from '../lib/backend';
 import { buildDemoRoom } from '../lib/demoMatch';
 import { IN_FORM_THRESHOLD } from '../../shared/simulation';
+import { useAppStore } from '../store/appStore';
 import { useSoundStore } from '../store/soundStore';
+import { toast } from '../store/toastStore';
 import { playSfx, type SfxName } from '../lib/sfx';
 import { COLORS, ROLE_CATEGORY } from '../../shared/types';
-import type { BallEvent, BattingCard, BowlingCard, Franchise, InningsResult, MatchResult, Player, RoomState, TeamColorKey } from '../../shared/types';
+import type { BallEvent, BattingCard, BowlingCard, Command, Franchise, InningsResult, MatchResult, Player, RoomState, TeamColorKey } from '../../shared/types';
 import { oversFromBalls, PITCH_META } from '../../shared/format';
 
 type Speed = 'slow' | 'normal' | 'fast';
@@ -260,15 +262,19 @@ interface MatchCentreViewProps {
   errorCode: string | null;
   connection: ConnectionStatus;
   refresh: (code?: string) => Promise<void>;
+  execute?: (command: Command) => Promise<RoomState>;
   demo?: boolean;
 }
 
-function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, connection, refresh, demo = false }: MatchCentreViewProps) {
+function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, connection, refresh, execute, demo = false }: MatchCentreViewProps) {
+  const navigate = useNavigate();
+  const user = useAppStore((s) => s.user);
   const [speed, setSpeed] = useState<Speed>('normal');
   const [playing, setPlaying] = useState(true);
   const [cursor, setCursor] = useState(0);
   const [lastStep, setLastStep] = useState<LastStep | null>(null);
   const [resultDismissed, setResultDismissed] = useState(false);
+  const [nextPending, setNextPending] = useState(false);
   /** Index of the next innings sequence while the innings-break pause is showing. */
   const [inningBreak, setInningBreak] = useState<number | null>(null);
   const lastSfxAt = useRef(0);
@@ -653,6 +659,50 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const potm = playerById.get(result.playerOfMatchId);
   const pitchMeta = PITCH_META[result.pitch] ?? PITCH_META.balanced;
   const tossWinner = teamFromRoster(state, result.tossWinnerId);
+
+  // ---- Next match in the season order
+  const isHost = !!user && state.hostId === user.id;
+  const orderedFixtures = [...(state.tournament?.fixtures ?? [])].sort((a, b) => a.matchNo - b.matchNo);
+  const currentIdx = orderedFixtures.findIndex((f) => f.id === fixture.id);
+  const nextFixture = !demo && currentIdx >= 0 ? orderedFixtures[currentIdx + 1] ?? null : null;
+  const nextHome = nextFixture ? teamFromRoster(state, nextFixture.homeTeamId) : undefined;
+  const nextAway = nextFixture ? teamFromRoster(state, nextFixture.awayTeamId) : undefined;
+  const nextShort = nextFixture ? `${nextHome?.shortName ?? 'TBD'} vs ${nextAway?.shortName ?? 'TBD'}` : '';
+  const nextReady = !!nextFixture && nextFixture.status === 'completed';
+  const nextCanStart = !!nextFixture && !nextReady && isHost && !!execute;
+  const handleNextMatch = async () => {
+    if (!nextFixture || nextPending) return;
+    if (nextReady) {
+      navigate(`/match/${state.code}/${nextFixture.id}`);
+      return;
+    }
+    if (nextCanStart && execute) {
+      setNextPending(true);
+      try {
+        await execute({ type: 'simulate_fixture', fixtureId: nextFixture.id });
+        navigate(`/match/${state.code}/${nextFixture.id}`);
+      } catch (e) {
+        toast.error(errorMessage(e));
+      } finally {
+        setNextPending(false);
+      }
+      return;
+    }
+    navigate(`/tournament/${state.code}`);
+  };
+  const homeFranchise = state.franchises.find((f) => f.id === fixture.homeTeamId);
+  const awayFranchise = state.franchises.find((f) => f.id === fixture.awayTeamId);
+  const leadershipRows: [string, string][] = [];
+  for (const [label, team, fr] of [
+    [teamA?.shortName, teamA, homeFranchise],
+    [teamB?.shortName, teamB, awayFranchise],
+  ] as const) {
+    if (!team || !fr) continue;
+    const cap = fr.captainId ? playerById.get(fr.captainId)?.name : null;
+    const vice = fr.viceCaptainId ? playerById.get(fr.viceCaptainId)?.name : null;
+    if (cap) leadershipRows.push([`${label} captain`, cap]);
+    if (vice) leadershipRows.push([`${label} vice-captain`, vice]);
+  }
 
   const need = snapshot.target !== null ? Math.max(0, snapshot.target - snapshot.runs) : 0;
   const ballsLeft = Math.max(0, snapshot.totalOvers * 6 - snapshot.legalBalls);
@@ -1697,6 +1747,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   ['Toss', `${tossWinner?.name ?? 'Team'} chose to ${result.tossDecision}`],
                   ['Pitch', `${pitchMeta.label} · ${pitchMeta.short}`],
                   ['Format', `${result.format === '5v5' ? '5 vs 5' : '11 vs 11'} · ${result.overs} overs`],
+                  ...leadershipRows,
                 ].map(([k, v]) => (
                   <div key={k} className="flex items-start justify-between gap-3">
                     <span className="shrink-0 text-slate-500">{k}</span>
@@ -1722,6 +1773,11 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">Speed only changes how fast the balls appear. The result stays the same.</p>
             </section>
 
+            {nextFixture && (
+              <button onClick={() => void handleNextMatch()} disabled={nextPending} className={`${smallBtn} w-full justify-center border-pitch-400/35 bg-pitch-400/10 text-pitch-200 hover:bg-pitch-400/20`}>
+                <SkipForward size={13} /> {nextPending ? 'Starting next match…' : nextCanStart ? `Start next match: ${nextShort}` : `Next match: ${nextShort}`}
+              </button>
+            )}
             <div className="flex flex-wrap gap-2">
               <Link to={backTarget} className={`${smallBtn} flex-1`}>
                 <ArrowLeft size={13} /> Back to {backLabel}
@@ -1827,7 +1883,12 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
               )}
 
               <div className="mt-5 flex flex-wrap items-center gap-2">
-                <button onClick={() => restart(true)} className={primaryBtn}>
+                {nextFixture && (
+                  <button onClick={() => void handleNextMatch()} disabled={nextPending} className={nextReady || nextCanStart ? primaryBtn : neutralBtn}>
+                    <SkipForward size={15} /> {nextPending ? 'Starting next match…' : nextReady ? `Next match: ${nextShort}` : nextCanStart ? `Start next match: ${nextShort}` : `Next match: ${nextShort}`}
+                  </button>
+                )}
+                <button onClick={() => restart(true)} className={nextFixture ? neutralBtn : primaryBtn}>
                   <RotateCcw size={15} /> Watch again
                 </button>
                 <button onClick={() => setResultDismissed(true)} className={neutralBtn}>
@@ -1861,6 +1922,7 @@ function LiveMatchCentre({ code, fixtureId }: { code: string; fixtureId: string 
       errorCode={room.errorCode}
       connection={room.connection}
       refresh={room.refresh}
+      execute={room.execute}
     />
   );
 }

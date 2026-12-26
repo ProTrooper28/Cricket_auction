@@ -33,6 +33,8 @@ import { TournamentSetup } from '../components/TournamentSetup';
 import { ErrorPanel, FullPageLoader, Modal, RoleBadge, Spinner } from '../components/ui';
 import { useRoom } from '../hooks/useRoom';
 import { useAppStore } from '../store/appStore';
+import { toast } from '../store/toastStore';
+import { errorMessage } from '../lib/backend';
 import { rememberRoom } from '../lib/resume';
 import { buildTeamStrengthRows, computeSquadStrength, roleCounts, type TeamStrengthRow } from '../lib/squadRating';
 import { money, roleLabel, squadSize, TIER_TONE } from '../../shared/format';
@@ -183,8 +185,9 @@ function SquadInspector({ state, row, open, onClose }: { state: RoomState; row: 
 export default function Results() {
   const { code = '' } = useParams();
   const navigate = useNavigate();
-  const { state, loading, error, errorCode, connection, refresh } = useRoom(code);
+  const { state, loading, error, errorCode, connection, refresh, execute } = useRoom(code);
   const user = useAppStore((s) => s.user);
+  const [leaderPending, setLeaderPending] = useState(false);
   const [inspectId, setInspectId] = useState<string | null>(null);
   const [compareA, setCompareA] = useState<string>('');
   const [compareB, setCompareB] = useState<string>('');
@@ -208,6 +211,20 @@ export default function Results() {
     setCompareA((prev) => (prev && teamById.has(prev) ? prev : rows[0].teamId));
     setCompareB((prev) => (prev && teamById.has(prev) ? prev : (rows[1] ?? rows[0]).teamId));
   }, [rows, teamById]);
+
+  const setLeadership = async (patch: { captainId?: string | null; viceCaptainId?: string | null }) => {
+    if (leaderPending) return;
+    setLeaderPending(true);
+    try {
+      await execute({ type: 'set_leadership', ...patch });
+      toast.success('Leadership saved. Your captain and vice-captain now lead the team.');
+    } catch (e) {
+      toast.error(errorMessage(e));
+      void refresh(code);
+    } finally {
+      setLeaderPending(false);
+    }
+  };
 
   if (!state) {
     if (loading) {
@@ -536,6 +553,65 @@ export default function Results() {
                       </div>
                     </div>
                   </div>
+
+                  {franchise && (
+                    <div className="mt-3 rounded-xl border border-white/[0.06] bg-ink-950/35 p-3">
+                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                        <Crown size={11} className="text-gold-300" /> Team leadership
+                      </div>
+                      {mine ? (
+                        <>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <label className="block">
+                              <span className="mb-1 block text-[9px] font-bold uppercase tracking-[0.14em] text-gold-300">Captain</span>
+                              <select
+                                className="field !py-1.5 text-xs"
+                                value={franchise.captainId ?? ''}
+                                disabled={leaderPending}
+                                onChange={(e) => void setLeadership({ captainId: e.target.value || null })}
+                                aria-label={`Captain of ${row.name}`}
+                              >
+                                <option value="">Choose captain</option>
+                                {row.players.map(({ player }) => (
+                                  <option key={player.id} value={player.id} disabled={player.id === franchise.viceCaptainId}>
+                                    {player.name} · {player.overall} OVR
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="block">
+                              <span className="mb-1 block text-[9px] font-bold uppercase tracking-[0.14em] text-slate-300">Vice-captain</span>
+                              <select
+                                className="field !py-1.5 text-xs"
+                                value={franchise.viceCaptainId ?? ''}
+                                disabled={leaderPending}
+                                onChange={(e) => void setLeadership({ viceCaptainId: e.target.value || null })}
+                                aria-label={`Vice-captain of ${row.name}`}
+                              >
+                                <option value="">Choose vice-captain</option>
+                                {row.players.map(({ player }) => (
+                                  <option key={player.id} value={player.id} disabled={player.id === franchise.captainId}>
+                                    {player.name} · {player.overall} OVR
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                          <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+                            Captain and vice-captain lead the team in every match. Experienced, consistent leaders add the most calm under pressure; tactical decisions depend on their decision-making.
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-[11px] text-slate-300">
+                          <span className="font-bold text-gold-300">C</span>{' '}
+                          {row.players.find(({ player }) => player.id === franchise.captainId)?.player.name ?? 'Not chosen'}
+                          <span className="mx-1.5 text-slate-600">·</span>
+                          <span className="font-bold text-slate-300">VC</span>{' '}
+                          {row.players.find(({ player }) => player.id === franchise.viceCaptainId)?.player.name ?? 'Not chosen'}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
                     <div className="flex flex-wrap items-center gap-1.5">

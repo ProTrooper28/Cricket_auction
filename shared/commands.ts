@@ -726,6 +726,10 @@ function simulateFixtureInState(state: RoomState, fixtureId: string, now: number
       format: state.settings.format,
       overs: oversForFormat(state.settings.format),
       allowSuperOver: fx.stage !== 'league',
+      homeCaptainId: home.captainId ?? null,
+      awayCaptainId: away.captainId ?? null,
+      homeViceCaptainId: home.viceCaptainId ?? null,
+      awayViceCaptainId: away.viceCaptainId ?? null,
     },
   );
   fx.result = result;
@@ -1116,6 +1120,36 @@ export function applyCommand(
       };
       state.tournament = tournament;
       state.status = 'tournament';
+      return { state, changed: true };
+    }
+
+    case 'set_leadership': {
+      if (state.status !== 'auction_complete' && state.status !== 'tournament' && state.status !== 'complete') {
+        fail('BAD_PHASE', 'Choose your captain and vice-captain after the auction ends.');
+      }
+      const f = state.franchises.find((x) => x.userId === user.id);
+      if (!f) fail('FORBIDDEN', 'You do not own a franchise in this room.', 403);
+      const squadIds = new Set((state.squads[f.id] ?? []).map((p) => p.playerId));
+      let captainId = f.captainId ?? null;
+      let viceCaptainId = f.viceCaptainId ?? null;
+      if (command.captainId !== undefined) {
+        if (command.captainId === null) captainId = null;
+        else if (!squadIds.has(command.captainId)) fail('NOT_IN_SQUAD', 'The captain must be a player in your squad.');
+        else captainId = command.captainId;
+      }
+      if (command.viceCaptainId !== undefined) {
+        if (command.viceCaptainId === null) viceCaptainId = null;
+        else if (!squadIds.has(command.viceCaptainId)) fail('NOT_IN_SQUAD', 'The vice-captain must be a player in your squad.');
+        else viceCaptainId = command.viceCaptainId;
+      }
+      if (captainId && viceCaptainId && captainId === viceCaptainId) {
+        fail('SAME_LEADER', 'Captain and vice-captain must be two different players.');
+      }
+      // Picking a player for one role removes them from the other role.
+      if (captainId && captainId === f.viceCaptainId) viceCaptainId = null;
+      if (viceCaptainId && viceCaptainId === f.captainId) captainId = null;
+      f.captainId = captainId;
+      f.viceCaptainId = viceCaptainId;
       return { state, changed: true };
     }
 

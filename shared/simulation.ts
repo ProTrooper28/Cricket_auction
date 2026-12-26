@@ -244,10 +244,13 @@ interface InningsConfig {
   batSupport: number;
   bowlSupport: number;
   superOver: boolean;
+  /** Extra calm and tactical boost from the chosen captain and vice-captain. */
+  leaderBoost?: number;
 }
 
 export function simulateInnings(cfg: InningsConfig): InningsResult {
   const { battingTeam, bowlingTeam, target, totalOvers, maxWickets, maxPerBowler, pitch, rng, superOver } = cfg;
+  const leaderBoost = Math.max(0, cfg.leaderBoost ?? 0);
   const totalBalls = totalOvers * 6;
   const pm = PITCH_MODEL[pitch];
   const battingOrder = superOver
@@ -510,15 +513,18 @@ export function simulateInnings(cfg: InningsConfig): InningsResult {
     if (target !== null) {
       const rrr = (runsNeeded / ballsLeft) * 6;
       // Fewer wickets in hand makes the same required rate harder to chase.
-      const wicketPressure = wkLeft <= 1 ? 1.8 : wkLeft <= 2 ? 1.0 : wkLeft <= 4 ? 0.4 : 0;
+      // A strong leader keeps the side calm, so the pressure counts for less.
+      const rawPressure = wkLeft <= 1 ? 1.8 : wkLeft <= 2 ? 1.0 : wkLeft <= 4 ? 0.4 : 0;
+      const wicketPressure = Math.max(0, rawPressure - leaderBoost * 0.28);
       const delta = rrr + wicketPressure - parRate;
       boundaryAgg = clamp(1 + delta * 0.055, 0.94, 1.85);
       wicketAgg = clamp(1 + delta * 0.032, 0.8, 1.55);
       rotationAgg = clamp(1 - delta * 0.008, 0.93, 1.05);
       if (wkLeft <= 2 && rrr > parRate + 3) {
         // Tail exposed with the rate climbing: swing hard, wickets fall.
+        // Good leadership keeps the tail calmer under the pump.
         boundaryAgg *= 1.12;
-        wicketAgg *= 1.2;
+        wicketAgg *= Math.max(1.04, 1.2 - leaderBoost * 0.04);
       }
       if (runsNeeded <= 18) {
         // Close to the line: finish it, even with the tail exposed.
@@ -840,6 +846,22 @@ export interface SimMatchOptions {
   overs?: number;
   /** Playoffs must produce a winner, so ties go to a Super Over. */
   allowSuperOver?: boolean;
+  /** Chosen leaders; their experience and consistency calm the team. */
+  homeCaptainId?: string | null;
+  awayCaptainId?: string | null;
+  homeViceCaptainId?: string | null;
+  awayViceCaptainId?: string | null;
+}
+
+/** Leadership value from decision-making traits: experience, consistency and overall. */
+function leaderValue(players: Player[], captainId?: string | null, viceId?: string | null): number {
+  const valueOf = (p: Player | undefined, weight: number) => {
+    if (!p) return 0;
+    return weight * clamp((p.experience - 55) * 0.05 + (p.consistency - 55) * 0.04 + (p.overall - 70) * 0.03, 0, 3.2);
+  };
+  const captain = captainId ? players.find((p) => p.id === captainId) : undefined;
+  const vice = viceId ? players.find((p) => p.id === viceId) : undefined;
+  return valueOf(captain, 1) + valueOf(vice, 0.55);
 }
 
 function buildSimTeam(team: { id: string; name: string; shortName: string; color: SimTeam['color'] }, players: Player[]): SimTeam {
@@ -887,6 +909,11 @@ export function simulateMatch(
   const secondAttack = pickBowlingAttack(firstTeam, overs, maxPerBowler, dummyRng, options.pitch).attack;
   const firstSupport = teamSupport(firstTeam, secondAttack);
   const secondSupport = teamSupport(secondTeam, firstAttack);
+  // Captains and vice-captains are chosen from each squad. Good leaders add
+  // calm and tactical clarity; the boost depends on their experience and consistency.
+  const homeLeader = leaderValue(homePlayers, options.homeCaptainId, options.homeViceCaptainId);
+  const awayLeader = leaderValue(awayPlayers, options.awayCaptainId, options.awayViceCaptainId);
+  const leaderOf = (teamId: string) => (teamId === homeTeam.id ? homeLeader : awayLeader);
 
   const firstInnings = simulateInnings({
     battingTeam: firstTeam,
@@ -899,9 +926,10 @@ export function simulateMatch(
     pitch: options.pitch,
     format: options.format,
     rng,
-    batSupport: firstSupport.bat + luckOf(firstTeam.id),
-    bowlSupport: secondSupport.bowl + luckOf(secondTeam.id),
+    batSupport: firstSupport.bat + luckOf(firstTeam.id) + leaderOf(firstTeam.id),
+    bowlSupport: secondSupport.bowl + luckOf(secondTeam.id) + leaderOf(secondTeam.id),
     superOver: false,
+    leaderBoost: leaderOf(firstTeam.id),
   });
   const secondInnings = simulateInnings({
     battingTeam: secondTeam,
@@ -914,9 +942,10 @@ export function simulateMatch(
     pitch: options.pitch,
     format: options.format,
     rng,
-    batSupport: secondSupport.bat + luckOf(secondTeam.id),
-    bowlSupport: firstSupport.bowl + luckOf(firstTeam.id),
+    batSupport: secondSupport.bat + luckOf(secondTeam.id) + leaderOf(secondTeam.id),
+    bowlSupport: firstSupport.bowl + luckOf(firstTeam.id) + leaderOf(firstTeam.id),
     superOver: false,
+    leaderBoost: leaderOf(secondTeam.id),
   });
 
   let winnerTeamId: string | null = null;

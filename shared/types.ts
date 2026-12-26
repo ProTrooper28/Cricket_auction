@@ -115,6 +115,9 @@ export interface Franchise {
   ready: boolean;
   joinedAt: number;
   lastSeen: number;
+  /** Chosen after the auction; boosts the team's calm and decision-making. */
+  captainId?: string | null;
+  viceCaptainId?: string | null;
 }
 
 export interface Bid {
@@ -481,6 +484,7 @@ export type Command =
   | { type: 'resolve_timer' }
   | { type: 'host_control'; action: 'pause' | 'resume' | 'advance' | 'complete_squads' | 'restart' }
   | { type: 'start_tournament'; pitch: Pitch; playoffTeams?: 2 | 4; newSeason?: boolean }
+  | { type: 'set_leadership'; captainId?: string | null; viceCaptainId?: string | null }
   | { type: 'simulate_fixture'; fixtureId: string }
   | { type: 'simulate_round' }
   | { type: 'simulate_league' }
