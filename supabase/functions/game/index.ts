@@ -593,6 +593,7 @@ async function syncProjections(prev: RoomState, next: RoomState): Promise<void> 
       nationality: p.nationality,
       batting_style: p.battingStyle,
       bowling_style: p.bowlingStyle,
+      play_style: p.playStyle,
       primary_role: p.primaryRole,
       secondary_role: p.secondaryRole,
       category: p.category,

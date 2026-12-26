@@ -104,6 +104,7 @@ create table if not exists public.players (
   nationality text not null check (nationality in ('India', 'Overseas')),
   batting_style text not null,
   bowling_style text not null,
+  play_style text not null default 'Balanced',
   primary_role text not null check (primary_role in ('BAT', 'BOWL', 'AR', 'WK')),
   secondary_role text check (secondary_role in ('BAT', 'BOWL', 'AR', 'WK')),
   category text not null check (category in ('Batsman', 'Bowler', 'All-rounder', 'Wicketkeeper')),
