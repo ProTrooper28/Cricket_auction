@@ -650,6 +650,160 @@ export default function MatchCentre() {
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
             {/* MAIN COLUMN */}
             <div className="min-w-0 space-y-4">
+              {/* LIVE FIELD — animated pitch with player figures */}
+              <section className="panel relative overflow-hidden p-3.5 sm:p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                    <Activity size={15} className="text-pitch-300" /> Live field
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={`chip !px-2 !py-0.5 !text-[9px] ${finished ? 'chip-slate' : playing ? 'chip-green' : 'chip-gold'}`}>
+                      {finished ? 'Replay complete' : playing ? 'Ball in play' : 'Paused'}
+                    </span>
+                    {battTeam && bowlTeam && (
+                      <span className="chip chip-slate !px-2 !py-0.5 !text-[9px]">
+                        {battTeam.shortName} batting · {bowlTeam.shortName} bowling
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
+                  <div className="relative mx-auto aspect-[16/10] w-full max-w-[560px] overflow-hidden rounded-2xl border border-white/10 bg-ink-950">
+                    {/* Field */}
+                    <svg viewBox="0 0 400 250" className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid slice">
+                      <defs>
+                        <radialGradient id="fieldG" cx="50%" cy="50%" r="70%">
+                          <stop offset="0" stopColor="#1f7a3d" />
+                          <stop offset="1" stopColor="#0a3a1e" />
+                        </radialGradient>
+                      </defs>
+                      <ellipse cx="200" cy="125" rx="192" ry="118" fill="url(#fieldG)" />
+                      <ellipse cx="200" cy="125" rx="192" ry="118" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="2" />
+                      <ellipse cx="200" cy="125" rx="150" ry="92" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="1.5" />
+                      <ellipse cx="200" cy="125" rx="100" ry="62" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="1" />
+                      {/* Pitch */}
+                      <rect x="182" y="82" width="36" height="86" rx="4" fill="#c9a27a" stroke="rgba(0,0,0,.35)" />
+                      <line x1="200" y1="82" x2="200" y2="168" stroke="rgba(0,0,0,.25)" strokeDasharray="3 4" />
+                      {/* Creases */}
+                      <line x1="176" y1="92" x2="224" y2="92" stroke="rgba(255,255,255,.7)" strokeWidth="1.5" />
+                      <line x1="176" y1="158" x2="224" y2="158" stroke="rgba(255,255,255,.7)" strokeWidth="1.5" />
+                      {/* Stumps at both ends */}
+                      {[194, 198, 202, 206].map((x) => (
+                        <rect key={x} x={x} y="88" width="1.5" height="6" fill="#f8fafc" />
+                      ))}
+                      {[194, 198, 202, 206].map((x) => (
+                        <rect key={`b${x}`} x={x} y="156" width="1.5" height="6" fill="#f8fafc" />
+                      ))}
+                    </svg>
+
+                    {/* Fielders */}
+                    {[
+                      { l: 12, t: 24 }, { l: 88, t: 24 }, { l: 6, t: 52 }, { l: 94, t: 52 },
+                      { l: 18, t: 78 }, { l: 82, t: 78 }, { l: 32, t: 12 }, { l: 68, t: 12 },
+                    ].map((f, i) => (
+                      <div
+                        key={i}
+                        className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-white/70 shadow"
+                        style={{ left: `${f.l}%`, top: `${f.t}%` }}
+                      />
+                    ))}
+
+                    {/* Bowler */}
+                    <div className="absolute left-1/2 top-[72%] -translate-x-1/2 -translate-y-1/2 text-center">
+                      <div className="mx-auto h-6 w-6 rounded-full border-2 border-rose-300/80 bg-rose-500/30 shadow-[0_0_12px_rgba(244,63,94,.5)]" />
+                      <p className="mt-0.5 max-w-[90px] truncate text-[8px] font-bold text-rose-100 drop-shadow">{bowlerName}</p>
+                    </div>
+
+                    {/* Batter (striker) */}
+                    <div className="absolute left-1/2 top-[30%] -translate-x-1/2 -translate-y-1/2 text-center">
+                      <div className="mx-auto h-6 w-6 rounded-full border-2 border-gold-300/80 bg-gold-400/30 shadow-[0_0_12px_rgba(245,178,26,.5)]" />
+                      <p className="mt-0.5 max-w-[100px] truncate text-[8px] font-bold text-gold-100 drop-shadow">
+                        {playerName(strikerId, snapshot.innings.batting[0]?.name ?? 'Batter')}*
+                      </p>
+                    </div>
+
+                    {/* Non-striker */}
+                    {nonStrikerId && (
+                      <div className="absolute left-[38%] top-[30%] -translate-x-1/2 -translate-y-1/2 text-center">
+                        <div className="h-5 w-5 rounded-full border border-white/40 bg-white/20" />
+                        <p className="mt-0.5 max-w-[90px] truncate text-[8px] font-semibold text-slate-200 drop-shadow">
+                          {playerName(nonStrikerId, snapshot.innings.batting[1]?.name ?? 'Batter')}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Animated ball */}
+                    <AnimatePresence>
+                      {lastStep && (
+                        <motion.div
+                          key={lastStep.key}
+                          initial={{ left: '50%', top: '72%', opacity: 0, scale: 0.6 }}
+                          animate={{ left: '50%', top: '32%', opacity: [0, 1, 1, 0], scale: [0.6, 1, 1, 0.4] }}
+                          transition={{ duration: 0.45, ease: 'easeOut' }}
+                          className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-400 shadow-[0_0_14px_rgba(248,113,113,.9)]"
+                        />
+                      )}
+                    </AnimatePresence>
+
+                    {/* Highlight flash */}
+                    <AnimatePresence>
+                      {highlight && lastStep && (
+                        <motion.div
+                          key={`flash-${lastStep.key}`}
+                          initial={{ opacity: 0.55 }}
+                          animate={{ opacity: 0 }}
+                          transition={{ duration: 0.9 }}
+                          className={`pointer-events-none absolute inset-0 ${
+                            highlight.type === 'wicket'
+                              ? 'bg-rose-500/30'
+                              : highlight.type === 'six'
+                                ? 'bg-gold-400/25'
+                                : 'bg-sky-400/20'
+                          }`}
+                        />
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {/* Side: live score + current players */}
+                  <div className="space-y-2.5">
+                    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">Score now</p>
+                      <motion.p
+                        key={`${snapshot.runs}-${snapshot.wickets}`}
+                        initial={{ scale: 1.12, opacity: 0.7 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className="display mt-1 text-3xl leading-none text-white"
+                      >
+                        {snapshot.runs}/{snapshot.wickets}
+                      </motion.p>
+                      <p className="mt-1 text-[10px] text-slate-400">
+                        {oversFromBalls(snapshot.legalBalls)} ov · {chasing ? `Need ${need} off ${ballsLeft}` : '1st innings'}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">On strike</p>
+                      <p className="mt-1 truncate text-sm font-bold text-gold-200">{playerName(strikerId, snapshot.innings.batting[0]?.name ?? 'Batter')}*</p>
+                      <p className="mt-0.5 truncate text-[10px] text-slate-400">{striker ? `${striker.runs} (${striker.balls}) · ${striker.fours}×4 ${striker.sixes}×6` : '—'}</p>
+                      <p className="mt-2 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">Bowling</p>
+                      <p className="mt-1 truncate text-sm font-bold text-rose-200">{bowlerName}</p>
+                      <p className="mt-0.5 truncate text-[10px] text-slate-400">{bowlerStats ? `${bowlerStats.wickets}/${bowlerStats.runs} (${oversFromBalls(bowlerStats.balls)})` : '—'}</p>
+                    </div>
+                    {highlight && (
+                      <motion.div
+                        key={lastStep?.key}
+                        initial={{ scale: 0.85, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className={`rounded-xl border px-3 py-2 text-center text-sm font-extrabold ${highlightTone}`}
+                      >
+                        {highlight.text}
+                      </motion.div>
+                    )}
+                  </div>
+                </div>
+              </section>
+
               {/* SCOREBOARD */}
               <section className="panel relative overflow-hidden">
                 <div className="absolute inset-x-0 top-0 h-1" style={{ background: teamGradient(battTeam?.color ?? 'green') }} />
