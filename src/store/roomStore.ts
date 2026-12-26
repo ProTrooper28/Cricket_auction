@@ -39,17 +39,21 @@ export const useRoomStore = create<RoomStore>((set, get) => {
   const applyState = (incoming: RoomState, force = false) => {
     if (incoming.code !== get().code) return;
     const current = get().state;
-    if (!force && current && incoming.code === current.code && incoming.version < current.version) return;
+    // A version number identifies one exact snapshot. Skip equal versions too,
+    // so polling and duplicate live hints do not re-render the whole page.
+    if (!force && current && incoming.code === current.code && incoming.version <= current.version) return;
     set({ state: incoming, loading: false, error: null, errorCode: null });
   };
 
   const scheduleRefresh = (code: string) => {
     if (get().code !== code) return;
     if (refreshTimer !== null) return;
+    // Coalesce bursts of live hints (for example 4-5 friends bidding together)
+    // into one state fetch.
     refreshTimer = window.setTimeout(() => {
       refreshTimer = null;
       void get().refresh(code);
-    }, 70);
+    }, 120);
   };
 
   const refresh = async (codeArg?: string) => {
