@@ -36,7 +36,8 @@ import { useAppStore } from '../store/appStore';
 import { toast } from '../store/toastStore';
 import { errorMessage } from '../lib/backend';
 import { rememberRoom } from '../lib/resume';
-import { buildTeamStrengthRows, computeSquadStrength, roleCounts, type TeamStrengthRow } from '../lib/squadRating';
+import { buildTeamStrengthRows, computeSquadStrength, roleCounts, titleOdds, type TeamStrengthRow } from '../lib/squadRating';
+import { IN_FORM_THRESHOLD } from '../../shared/simulation';
 import { money, roleLabel, squadSize, TIER_TONE } from '../../shared/format';
 import { ROLE_CATEGORY } from '../../shared/types';
 import type { Player, Role, RoomState } from '../../shared/types';
@@ -78,7 +79,7 @@ function SquadInspector({ state, row, open, onClose }: { state: RoomState; row: 
           </span>
         </span>
       }
-      subtitle="Every player, the price paid, and how the squad was completed."
+      subtitle="Every player, the price paid, and how the squad was completed. ★ marks a player in form."
       size="xl"
       footer={
         <button onClick={onClose} className="btn btn-ghost">
@@ -152,7 +153,14 @@ function SquadInspector({ state, row, open, onClose }: { state: RoomState; row: 
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <p className="truncate text-sm font-bold text-white">{player.name}</p>
+                  <p className="truncate text-sm font-bold text-white">
+                    {player.form >= IN_FORM_THRESHOLD && (
+                      <span className="mr-1 text-gold-300" title={`In form · form ${player.form}`}>
+                        ★
+                      </span>
+                    )}
+                    {player.name}
+                  </p>
                   {player.isReplacement && <span className="chip chip-gold !px-1.5 !py-0 !text-[8px]">Replacement</span>}
                   {player.isCustom && <span className="chip chip-slate !px-1.5 !py-0 !text-[8px]">Custom</span>}
                 </div>
@@ -204,6 +212,7 @@ export default function Results() {
 
   const rows = useMemo(() => (state ? buildTeamStrengthRows(state) : []), [state]);
   const sortedRows = useMemo(() => [...rows].sort((a, b) => b.strength.overall - a.strength.overall || b.strength.batting - a.strength.batting), [rows]);
+  const odds = useMemo(() => titleOdds(rows), [rows]);
   const teamById = useMemo(() => new Map(rows.map((r) => [r.teamId, r] as const)), [rows]);
 
   useEffect(() => {
@@ -487,6 +496,50 @@ export default function Results() {
           </p>
         </div>
 
+        {/* Tournament win probability */}
+        <div className="mb-6 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                <Trophy size={17} className="text-gold-300" /> Tournament win probability
+              </h2>
+              <p className="mt-1 text-xs text-slate-400">Estimated chance of lifting the trophy from squad ratings and form. Stronger squads are favoured, but upsets happen.</p>
+            </div>
+            <span className="chip chip-gold">
+              <Sparkles size={11} /> After-auction odds
+            </span>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {[...rows]
+              .sort((a, b) => (odds.get(b.teamId) ?? 0) - (odds.get(a.teamId) ?? 0))
+              .map((r) => {
+                const pct = odds.get(r.teamId) ?? 0;
+                return (
+                  <div key={r.teamId} className="rounded-xl border border-white/[0.07] bg-ink-950/35 p-3">
+                    <div className="flex items-center gap-2.5">
+                      <TeamBadge shortName={r.shortName} color={r.color} size={30} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-white">
+                          {r.name}
+                          {r.players.some(({ player }) => player.form >= IN_FORM_THRESHOLD) && (
+                            <span className="ml-1.5 text-gold-300" title="Has a player in form">
+                              ★
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[10px] text-slate-500">Squad rating {r.strength.overall.toFixed(1)}</p>
+                      </div>
+                      <p className="mono text-xl font-extrabold tabular-nums text-white">{pct}%</p>
+                    </div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/[0.06]">
+                      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: teamGradient(r.color) }} />
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+
         {/* Team comparison cards */}
         <div className="mb-6">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
@@ -530,6 +583,9 @@ export default function Results() {
                       <p className="mt-0.5 text-xs text-slate-400">
                         {franchise?.ownerName} <span className="text-slate-600">·</span> {row.players.length}/{size} players
                       </p>
+                      <span className="chip chip-gold mt-1.5 !px-2 !py-0.5 !text-[9px]">
+                        <Trophy size={9} /> Title odds {odds.get(row.teamId) ?? 0}%
+                      </span>
                     </div>
                     <RatingRing value={row.strength.overall} size={62} />
                   </div>
@@ -574,7 +630,7 @@ export default function Results() {
                                 <option value="">Choose captain</option>
                                 {row.players.map(({ player }) => (
                                   <option key={player.id} value={player.id} disabled={player.id === franchise.viceCaptainId}>
-                                    {player.name} · {player.overall} OVR
+                                    {player.form >= IN_FORM_THRESHOLD ? '★ ' : ''}{player.name} · {player.overall} OVR
                                   </option>
                                 ))}
                               </select>
@@ -591,7 +647,7 @@ export default function Results() {
                                 <option value="">Choose vice-captain</option>
                                 {row.players.map(({ player }) => (
                                   <option key={player.id} value={player.id} disabled={player.id === franchise.captainId}>
-                                    {player.name} · {player.overall} OVR
+                                    {player.form >= IN_FORM_THRESHOLD ? '★ ' : ''}{player.name} · {player.overall} OVR
                                   </option>
                                 ))}
                               </select>
@@ -620,7 +676,10 @@ export default function Results() {
                           <span className="h-6 w-5 overflow-hidden rounded-md bg-ink-950">
                             <PlayerPortrait player={player} teamColor={row.color} className="h-full w-full" />
                           </span>
-                          <span className="max-w-[86px] truncate font-semibold">{player.name.split(' ').slice(-1)[0]}</span>
+                          <span className="max-w-[86px] truncate font-semibold">
+                            {player.form >= IN_FORM_THRESHOLD && <span className="mr-0.5 text-gold-300">★</span>}
+                            {player.name.split(' ').slice(-1)[0]}
+                          </span>
                         </span>
                       ))}
                       {row.players.length > 3 && <span className="text-[10px] font-semibold text-slate-500">+{row.players.length - 3} more</span>}

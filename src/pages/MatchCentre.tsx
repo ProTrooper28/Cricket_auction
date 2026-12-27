@@ -731,6 +731,10 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
     if (!id) return '';
     return ROLE_CATEGORY[playerById.get(id)?.primaryRole ?? 'BAT'];
   };
+  const isInForm = (id: string | null | undefined): boolean => {
+    const p = id ? playerById.get(id) : undefined;
+    return !!p && p.form >= IN_FORM_THRESHOLD;
+  };
   const potm = playerById.get(result.playerOfMatchId);
   const potmPerformance = potm ? playerOfMatchPerformance(result, potm.id) : '';
   const pitchMeta = PITCH_META[result.pitch] ?? PITCH_META.balanced;
@@ -1692,6 +1696,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                           <tr key={b.playerId} className={`border-t border-white/[0.05] ${onStrike ? 'bg-emerald-400/[0.04]' : ''}`}>
                             <td className="px-4 py-2.5">
                               <p className="font-medium text-white">
+                                {isInForm(b.playerId) && <span className="mr-1 text-gold-300">★</span>}
                                 {b.name}
                                 {onStrike && <span className="ml-1 text-slate-400">*</span>}
                               </p>
@@ -1752,6 +1757,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                           <tr key={b.playerId} className={`border-t border-white/[0.05] ${isBowling ? 'bg-emerald-400/[0.04]' : ''}`}>
                             <td className="px-4 py-2.5">
                               <p className="font-medium text-white">
+                                {isInForm(b.playerId) && <span className="mr-1 text-gold-300">★</span>}
                                 {b.name}
                                 {isBowling && <span className="ml-2 rounded bg-emerald-400/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">bowling</span>}
                               </p>
@@ -1883,6 +1889,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                             <span className="flex items-center gap-1.5">
                               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${b.onStrike ? 'bg-emerald-400' : 'bg-transparent'}`} />
                               <span className="truncate font-medium">
+                                {isInForm(b.id) && <span className="mr-0.5 text-gold-300">★</span>}
                                 {b.name}
                                 {b.onStrike ? ' *' : ''}
                               </span>
@@ -1904,7 +1911,10 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                 <p className="text-[11px] text-slate-500">Bowling now</p>
                 <div className="mt-1 flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-white">{bowlerName}</p>
+                    <p className="truncate text-sm font-semibold text-white">
+                      {isInForm(snapshot.bowlerId) && <span className="mr-0.5 text-gold-300">★</span>}
+                      {bowlerName}
+                    </p>
                     <p className="text-[11px] text-slate-400">
                       {playerRole(snapshot.bowlerId)}
                       {bowlTeam ? ` · ${bowlTeam.shortName}` : ''}

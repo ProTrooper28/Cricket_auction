@@ -106,4 +106,25 @@ export function buildTeamStrengthRows(
   });
 }
 
+/**
+ * Estimated title chances from squad ratings. Uses a softmax over overall team
+ * rating with temperature 12, so stronger squads are favoured and upsets stay
+ * likely. Values are whole percentages that add up to exactly 100.
+ */
+export function titleOdds(rows: { teamId: string; strength: { overall: number } }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  if (rows.length === 0) return out;
+  const top = Math.max(...rows.map((r) => r.strength.overall));
+  const weights = rows.map((r) => Math.exp((r.strength.overall - top) / 12));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const rawPct = weights.map((w) => (w / total) * 100);
+  const floors = rawPct.map((p) => Math.floor(p));
+  let remaining = 100 - floors.reduce((a, b) => a + b, 0);
+  // Largest remainder method keeps the displayed percentages summing to 100.
+  const order = rawPct.map((p, i) => ({ i, frac: p - floors[i] })).sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (let k = 0; k < order.length && remaining > 0; k++, remaining--) floors[order[k].i] += 1;
+  rows.forEach((r, i) => out.set(r.teamId, floors[i]));
+  return out;
+}
+
 export const EXPECTED_SQUAD_SIZE = squadSize;
