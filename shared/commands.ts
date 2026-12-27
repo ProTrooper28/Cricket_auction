@@ -603,6 +603,12 @@ function advanceToNext(state: RoomState, now: number): void {
   a.lastSale = null;
   a.lastUnsold = null;
 
+  // Stop as soon as every franchise has a full squad, even if players remain in the queue.
+  if (allSquadsComplete(state)) {
+    completeAuctionNow(state, now);
+    return;
+  }
+
   if (a.round === 1) {
     if (a.index + 1 < a.queue.length) {
       startBiddingAt(state, a.index + 1, now);
