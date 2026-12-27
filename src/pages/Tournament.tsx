@@ -97,6 +97,7 @@ export default function Tournament() {
   const trophySeason = useRef<number | null>(null);
   const seenFixtures = useRef<Set<string>>(new Set());
   const seenInitialized = useRef(false);
+  const autoStarted = useRef(false);
   useEffect(() => {
     if (!state?.tournament) return;
     const completed = state.tournament.fixtures.filter((f) => f.status === 'completed');
@@ -111,6 +112,32 @@ export default function Tournament() {
     const target = unseen[unseen.length - 1];
     navigate(`/match/${state.code}/${target.id}`);
   }, [state?.version, state?.tournament, state?.code, navigate]);
+
+  // Host kicks off the first match automatically once the season starts.
+  useEffect(() => {
+    if (!state?.tournament || busy) return;
+    const host = !!state && !!user && state.hostId === user.id;
+    if (!host) return;
+    const completed = state.tournament.fixtures.filter((f) => f.status === 'completed');
+    if (completed.length > 0) {
+      autoStarted.current = true;
+      return;
+    }
+    if (autoStarted.current) return;
+    const first = state.tournament.fixtures
+      .filter((f) => f.status === 'scheduled')
+      .sort((a, b) => a.roundNo - b.roundNo || a.matchNo - b.matchNo)[0];
+    if (!first) return;
+    autoStarted.current = true;
+    setBusy('auto');
+    void execute({ type: 'simulate_fixture', fixtureId: first.id })
+      .then(() => {
+        toast.success(`${first.label}: match simulated. Opening the replay…`);
+        navigate(`/match/${state.code}/${first.id}`);
+      })
+      .catch((e) => toast.error(errorMessage(e)))
+      .finally(() => setBusy(null));
+  }, [state?.version, state?.tournament, state?.code, user, busy, execute, navigate]);
 
   const upper = code.toUpperCase();
   const t = state?.tournament ?? null;
@@ -783,7 +810,7 @@ export default function Tournament() {
                               {isHost && !isDone && (
                                 <button onClick={() => void simulateFixture(fx)} disabled={!!busy} className="btn btn-gold btn-sm">
                                   {isSimulating ? <Spinner className="h-3.5 w-3.5 text-ink-950" /> : <FastForward size={13} />}
-                                  {isSimulating ? 'Simulating…' : 'Simulate'}
+                                  {isSimulating ? 'Playing…' : 'Play'}
                                 </button>
                               )}
                               {!isHost && !isDone && (
@@ -850,7 +877,7 @@ export default function Tournament() {
                       <>
                         <button onClick={simulateNextRound} disabled={!!busy} className="btn btn-gold w-full">
                           {busy === 'round' ? <Spinner className="h-4 w-4 text-ink-950" /> : <FastForward size={16} />}
-                          {busy === 'round' ? 'Simulating…' : `Simulate next match${firstScheduledLeague ? ` (Round ${firstScheduledLeague.roundNo})` : ''}`}
+                          {busy === 'round' ? 'Playing…' : `Play next match${firstScheduledLeague ? ` (Round ${firstScheduledLeague.roundNo})` : ''}`}
                         </button>
                         <p className="text-center text-[10px] leading-relaxed text-slate-500">One match is simulated at a time so everyone can watch the full replay. Once the league ends, the playoff bracket is created automatically.</p>
                       </>
@@ -858,7 +885,7 @@ export default function Tournament() {
                       <>
                         <button onClick={simulateNextRound} disabled={!!busy || !nextPlayoff} className="btn btn-gold w-full">
                           {busy === 'round' ? <Spinner className="h-4 w-4 text-ink-950" /> : <FastForward size={16} />}
-                          {busy === 'round' ? 'Simulating…' : nextPlayoff ? `Simulate ${nextPlayoff.label.split(' · ')[0]}` : 'No playoff match ready'}
+                          {busy === 'round' ? 'Playing…' : nextPlayoff ? `Play ${nextPlayoff.label.split(' · ')[0]}` : 'No playoff match ready'}
                         </button>
                         <p className="text-center text-[10px] leading-relaxed text-slate-500">
                           {t.playoffTeams === 4 && state.franchises.length >= 4 ? 'Qualifier 1 → Eliminator → Qualifier 2 → Final. Ties in playoffs are settled by Super Overs.' : 'The top two meet in a one-off Final. A tie is settled by a Super Over.'}
