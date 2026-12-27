@@ -106,7 +106,7 @@ export const useRoomStore = create<RoomStore>((set, get) => {
         retryTimer = window.setTimeout(() => {
           retryTimer = null;
           if (get().code === code) void get().refresh(code);
-        }, 2000);
+        }, 1000);
       }
     } finally {
       inFlight = false;
