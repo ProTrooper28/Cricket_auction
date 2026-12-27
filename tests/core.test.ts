@@ -488,6 +488,28 @@ describe('auction commands', () => {
     expect(auto.length).toBeGreaterThanOrEqual(8);
   });
 
+  it('ends the auction as soon as every squad is full', () => {
+    let state = setupRoom(2);
+    state = applyCommand(state, users[0], { type: 'start_auction' }, NOW).state;
+    const f0 = state.franchises[0];
+    const f1 = state.franchises[1];
+    // Pre-fill one squad completely and leave the other one slot short.
+    state.squads[f0.id] = Array.from({ length: 5 }, (_, i) => ({ playerId: `fill-a-${i}`, price: 0, via: 'auto' as const, at: NOW }));
+    state.squads[f1.id] = Array.from({ length: 4 }, (_, i) => ({ playerId: `fill-b-${i}`, price: 0, via: 'auto' as const, at: NOW }));
+    const player = state.roster.find((p) => p.id === state.auction.currentPlayerId)!;
+    const bidAmount = requiredBid(state);
+    state = applyCommand(
+      state,
+      users[1],
+      { type: 'place_bid', amount: bidAmount, expectedNonce: state.auction.nonce, expectedPlayerId: player.id },
+      NOW + 10,
+    ).state;
+    state = applyCommand(state, users[0], { type: 'resolve_timer' }, NOW + 10 + 10001).state;
+    expect(state.auction.phase).toBe('sold');
+    state = applyCommand(state, users[0], { type: 'resolve_timer' }, NOW + 10 + 10001 + 2801).state;
+    expect(state.status).toBe('auction_complete');
+  });
+
   it('pauses and resumes the countdown without losing time', () => {
     const state = setupRoom(2);
     let s = applyCommand(state, users[0], { type: 'start_auction' }, NOW).state;
