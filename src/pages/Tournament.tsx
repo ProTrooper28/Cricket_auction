@@ -281,7 +281,8 @@ export default function Tournament() {
   const simulateFixture = (fx: Fixture) =>
     run(`fx:${fx.id}`, async () => {
       await execute({ type: 'simulate_fixture', fixtureId: fx.id });
-      toast.success(`${fx.label}: match simulated and result saved.`);
+      toast.success(`${fx.label}: match simulated. Opening the replay…`);
+      navigate(`/match/${state.code}/${fx.id}`);
     });
 
   const simulateNextRound = () =>
