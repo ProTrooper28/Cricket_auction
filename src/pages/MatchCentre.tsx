@@ -272,6 +272,43 @@ function RunningFigure({ color, legMs, label }: { color: string; legMs: number; 
   );
 }
 
+type UmpirePose = 'idle' | 'out' | 'four' | 'six' | 'wide' | 'run';
+
+/** The square-leg umpire in a white coat. He signals the result: raises a finger for out, points to the boundary for four, both arms up for six. */
+function UmpireFigure({ pose, side, duration }: { pose: UmpirePose; side: number; duration: number }) {
+  const delay = duration * 0.48;
+  const settle = { duration: Math.max(0.24, duration * 0.55), delay, ease: 'easeOut' as const };
+  const wave = { duration: Math.max(0.4, duration * 0.95), delay, ease: 'easeInOut' as const };
+  const rightRot = pose === 'out' ? -148 : pose === 'six' ? -140 : pose === 'wide' ? -50 : pose === 'run' ? -108 : pose === 'four' && side > 0 ? [-48, -82, -48, -76, -48] : 0;
+  const leftRot = pose === 'six' ? 140 : pose === 'wide' ? 50 : pose === 'four' && side < 0 ? [48, 82, 48, 76, 48] : 0;
+  return (
+    <g transform="translate(203 138)">
+      <ellipse cx="0" cy="0.6" rx="4.2" ry="1.3" fill="rgba(0,0,0,.35)" />
+      <line x1="-1" y1="-6.6" x2="-2.8" y2="0" stroke="#0f172a" strokeWidth="2.1" strokeLinecap="round" />
+      <line x1="1" y1="-6.6" x2="2.8" y2="0" stroke="#0f172a" strokeWidth="2.1" strokeLinecap="round" />
+      <line x1="0" y1="-12.8" x2="0" y2="-6.4" stroke="#f8fafc" strokeWidth="4.6" strokeLinecap="round" />
+      <path d="M -2.4 -8.2 L 2.4 -8.2 L 2.9 -5.4 L -2.9 -5.4 Z" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="0.3" />
+      <circle cx="0" cy="-15" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
+      <path d="M -2.4 -16.4 Q 0 -19.2 2.4 -16.4 Z" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="0.35" />
+      <line x1="-3.4" y1="-16.4" x2="3.4" y2="-16.4" stroke="#f8fafc" strokeWidth="1.1" strokeLinecap="round" />
+      <g transform="translate(0 -11.4)">
+        <motion.g animate={{ rotate: leftRot }} transition={Array.isArray(leftRot) ? wave : settle}>
+          <line x1="0" y1="0" x2="-3" y2="3.4" stroke="#f8fafc" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="-3.2" cy="3.6" r="1" fill="#f1d0ab" />
+        </motion.g>
+        <motion.g animate={{ rotate: rightRot }} transition={Array.isArray(rightRot) ? wave : settle}>
+          <line x1="0" y1="0" x2="3" y2="3.4" stroke="#f8fafc" strokeWidth="1.8" strokeLinecap="round" />
+          {pose === 'out' && <line x1="3" y1="3.4" x2="4.3" y2="4.8" stroke="#f1d0ab" strokeWidth="1.3" strokeLinecap="round" />}
+          <circle cx="3.2" cy="3.6" r="1" fill="#f1d0ab" />
+        </motion.g>
+      </g>
+      <text x="0" y="10.5" fontSize="4.4" fontWeight="700" fill="#e2e8f0" stroke="#07110d" strokeWidth="1.6" paintOrder="stroke" textAnchor="middle" fontFamily="ui-sans-serif, system-ui, sans-serif">
+        Umpire
+      </text>
+    </g>
+  );
+}
+
 function ChartTooltip({ active, payload, label, names }: { active?: boolean; payload?: { dataKey?: string | number; value?: number; color?: string }[]; label?: number; names: [string, string] }) {
   if (!active || !payload?.length) return null;
   return (
@@ -903,6 +940,12 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
         : [-6, 16, 10, -2, -18, -24, -12, -12];
   const batTimes = [0, 0.14, 0.3, 0.46, 0.6, 0.74, 0.88, 1];
   const batAnimDuration = animSec * 1.15 * wicketSlow;
+  // Bowler runs in for the first part of the ball, releases, then the ball travels.
+  const flightDelay = animSec * 0.42;
+  const flightDuration = animSec * 0.73 * wicketSlow;
+  const contactAt = flightDelay + flightDuration * 0.42;
+  const shotSide = outcomeEvent ? (outcomeEvent.ballInOver % 2 === 0 ? 1 : -1) : 1;
+  const umpirePose: UmpirePose = !lastStep || !outcomeEvent ? 'idle' : isWicketStep ? 'out' : isSixStep ? 'six' : isFourStep ? 'four' : outcomeEvent.extraType ? 'wide' : runningRuns > 0 ? 'run' : 'idle';
   const swingTrailPath = isSixStep ? 'M 257 72 Q 278 36 300 64' : isFourStep ? 'M 257 74 Q 280 56 300 82' : runningRuns > 0 ? 'M 257 77 Q 270 70 282 82' : 'M 257 78 Q 266 74 272 80';
   const swingTrailColor = isSixStep ? '#fcd34d' : isFourStep ? '#7dd3fc' : runningRuns > 0 ? '#a7f3d0' : '#e2e8f0';
   const runDuration = animSec * 1.05;
@@ -1123,6 +1166,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     <StickFigure key={`${i}-${f.x}-${f.y}`} x={f.x} y={f.y} color={bowlColor} scale={0.82} />
                   ))}
                   <StickFigure x={240} y={57} color={bowlColor} keeper scale={0.82} />
+                  <UmpireFigure pose={umpirePose} side={shotSide} duration={animSec} />
                   {lastStep && isDotStep && (
                     <motion.circle
                       key={`keeper-${lastStep.key}`}
@@ -1130,7 +1174,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       cy={57}
                       initial={{ r: 2, opacity: 0.9 }}
                       animate={{ r: 10, opacity: 0 }}
-                      transition={{ duration: animSec * 1.1, delay: animSec * 0.55, ease: 'easeOut' }}
+                      transition={{ duration: animSec * 1.1, delay: flightDelay + flightDuration * 0.5, ease: 'easeOut' }}
                       fill="none"
                       stroke="#e2e8f0"
                       strokeWidth="1.4"
@@ -1215,22 +1259,41 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     );
                   })()}
 
-                  {/* Bowler runs in from the bottom crease */}
+                  {/* Bowler runs in from the boundary with the ball in hand, then delivers */}
                   <motion.g
                     key={`bowler-${lastStep?.key ?? 0}`}
-                    initial={{ y: 0 }}
-                    animate={{ y: lastStep ? -9 : 0 }}
-                    transition={{ duration: animSec * 0.8, ease: 'easeIn' }}
+                    initial={{ y: 15 }}
+                    animate={lastStep ? { y: [15, 10, 4, -6, -10, -10] } : { y: 0 }}
+                    transition={{ duration: animSec * 1.05, times: [0, 0.18, 0.34, 0.46, 0.72, 1], ease: 'easeInOut' }}
                   >
                     <g transform="translate(240 158)">
-                      <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
-                      <line x1="0" y1="-6.8" x2="-2.6" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
-                      <line x1="0" y1="-6.8" x2="2.6" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
-                      <line x1="0" y1="-12.6" x2="0" y2="-6.8" stroke={bowlColor} strokeWidth="3.3" strokeLinecap="round" />
+                      <ellipse cx="0" cy="0.5" rx="4" ry="1.3" fill="rgba(0,0,0,.35)" />
+                      <line x1="0" y1="-6.8" x2="-2.8" y2="0" stroke="#e2e8f0" strokeWidth="1.7" strokeLinecap="round" />
+                      <line x1="0" y1="-6.8" x2="2.8" y2="0" stroke="#cbd5e1" strokeWidth="1.7" strokeLinecap="round" />
+                      <line x1="0" y1="-12.6" x2="0" y2="-6.8" stroke={bowlColor} strokeWidth="3.4" strokeLinecap="round" />
                       <line x1="0" y1="-11.4" x2="-3.6" y2="-8" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
-                      <line x1="0" y1="-11.4" x2="3.6" y2="-8" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
                       <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
                       <path d="M -2.2 -15.4 Q 0 -18.2 2.2 -15.4" fill="none" stroke={bowlColor} strokeWidth="1.5" strokeLinecap="round" />
+                      <g transform="translate(0 -11.2)">
+                        <motion.g
+                          animate={lastStep ? { rotate: [25, -55, -150, -100, 35, 70, 25] } : { rotate: 20 }}
+                          transition={{ duration: animSec * 1.05, times: [0, 0.28, 0.4, 0.5, 0.68, 0.86, 1], ease: 'easeInOut' }}
+                        >
+                          <line x1="0" y1="0" x2="3" y2="5.6" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                          <circle cx="3.2" cy="5.8" r="1" fill="#f1d0ab" />
+                          <motion.circle
+                            cx="3.4"
+                            cy="6.1"
+                            r="1.45"
+                            fill="#ef4444"
+                            stroke="#fecaca"
+                            strokeWidth="0.5"
+                            initial={{ opacity: 1 }}
+                            animate={lastStep ? { opacity: [1, 1, 0, 0] } : { opacity: 1 }}
+                            transition={{ duration: animSec * 1.05, times: [0, 0.4, 0.45, 1] }}
+                          />
+                        </motion.g>
+                      </g>
                     </g>
                   </motion.g>
 
@@ -1270,7 +1333,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                         strokeDasharray="1"
                         initial={{ strokeDashoffset: 1, opacity: 0 }}
                         animate={{ strokeDashoffset: [1, 0, 0], opacity: [0, 0.9, 0] }}
-                        transition={{ duration: batAnimDuration * 0.62, times: [0, 0.55, 1], delay: batAnimDuration * 0.34, ease: 'easeOut' }}
+                        transition={{ duration: Math.max(0.22, animSec * 0.6), times: [0, 0.55, 1], delay: contactAt - animSec * 0.2, ease: 'easeOut' }}
                       />
                       <motion.circle
                         key={`impact-${lastStep.key}`}
@@ -1281,7 +1344,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                         strokeWidth={1.5}
                         initial={{ r: 1.4, opacity: 0 }}
                         animate={{ r: [1.4, 6.5, 9.5], opacity: [0, 0.95, 0] }}
-                        transition={{ duration: Math.max(0.22, animSec * 0.55), delay: batAnimDuration * 0.5, ease: 'easeOut' }}
+                        transition={{ duration: Math.max(0.22, animSec * 0.55), delay: contactAt, ease: 'easeOut' }}
                       />
                       {(isSixStep || isFourStep || runningRuns > 0) &&
                         [-0.9, -0.45, 0, 0.45, 0.9].map((dy, i) => (
@@ -1293,7 +1356,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                             fill={swingTrailColor}
                             initial={{ cx: 260, cy: 80, opacity: 0 }}
                             animate={{ cx: 265 + (i % 2) * 6, cy: 80 + dy * 10, opacity: [0, 0.9, 0] }}
-                            transition={{ duration: Math.max(0.18, animSec * 0.45), delay: batAnimDuration * 0.5, ease: 'easeOut' }}
+                            transition={{ duration: Math.max(0.18, animSec * 0.45), delay: contactAt, ease: 'easeOut' }}
                           />
                         ))}
                     </>
@@ -1305,7 +1368,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       key={`ball-${lastStep.key}`}
                       initial={{ cx: flight.xs[0], cy: flight.ys[0], r: flight.rs[0], opacity: 0 }}
                       animate={{ cx: flight.xs, cy: flight.ys, r: flight.rs, opacity: flight.os }}
-                      transition={{ duration: animSec * 1.15 * wicketSlow, times: flight.times, ease: 'easeOut' }}
+                      transition={{ duration: flightDuration, times: flight.times, delay: flightDelay, ease: 'easeOut' }}
                       fill="#ef4444"
                       stroke="#fecaca"
                       strokeWidth="0.8"
@@ -1320,7 +1383,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                       cy={flight.ripple.y}
                       initial={{ r: 3, opacity: 0.9 }}
                       animate={{ r: 24, opacity: 0 }}
-                      transition={{ duration: animSec * 1.2, ease: 'easeOut' }}
+                      transition={{ duration: Math.max(0.35, animSec * 0.9), delay: flightDelay + flightDuration * 0.78, ease: 'easeOut' }}
                       fill="none"
                       stroke={boundaryRuns === 6 ? '#fcd34d' : '#7dd3fc'}
                       strokeWidth="1.8"
