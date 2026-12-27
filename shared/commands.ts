@@ -23,6 +23,7 @@ import {
   FAST_SETTINGS,
   applyBidToState,
   applyPassToState,
+  eligibleBidders,
   canFitRole,
   slotsLeft,
   purchasePlayerInState,
@@ -1002,6 +1003,14 @@ export function applyCommand(
       const validity = applyPassToState(state, f.id);
       if (!validity.ok) fail(validity.code ?? 'PASS_REJECTED', validity.message ?? 'Pass rejected.', 409);
       f.lastSeen = now;
+      // If no other franchise can bid, award the player now instead of waiting for the timer.
+      const a = state.auction;
+      if (a.phase === 'bidding' && a.currentPlayerId) {
+        const player = state.roster.find((p) => p.id === a.currentPlayerId);
+        if (player && eligibleBidders(state, player).length === 0) {
+          finalizeCurrentPlayer(state, now);
+        }
+      }
       return { state, changed: true };
     }
 
