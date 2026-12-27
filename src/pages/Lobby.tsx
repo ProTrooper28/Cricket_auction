@@ -85,10 +85,6 @@ export default function Lobby() {
       if (poolSet.has(p.id)) counts[p.primaryRole] += 1;
     }
     const shortages: string[] = [];
-    for (const r of ['BAT', 'BOWL', 'AR', 'WK'] as Role[]) {
-      const need = state.settings.composition[r] * teams;
-      if (counts[r] < need) shortages.push(`${counts[r]} ${ROLE_CATEGORY[r].toLowerCase()}s for ${need} required slots`);
-    }
     if (state.poolIds.length < size * teams) shortages.push(`${state.poolIds.length} players in the pool for ${size * teams} squad places`);
     const poolBlocked = shortages.length > 0 && !state.settings.autoComplete;
     let blockReason: string | null = null;

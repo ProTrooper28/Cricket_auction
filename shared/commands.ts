@@ -24,6 +24,7 @@ import {
   applyBidToState,
   applyPassToState,
   canFitRole,
+  slotsLeft,
   purchasePlayerInState,
   requiredBid,
   squadNeeds,
@@ -426,10 +427,7 @@ function applyPlayerPatch(target: Player, patch: Partial<Player>, creating = fal
 
 function allSquadsComplete(state: RoomState): boolean {
   const size = squadSize(state.settings.format);
-  return state.franchises.every((f) => {
-    const picks = state.squads[f.id] ?? [];
-    return picks.length === size && squadNeeds(state, f.id).totalLeft === 0;
-  });
+  return state.franchises.every((f) => (state.squads[f.id] ?? []).length === size);
 }
 
 function resetFranchisePurse(f: Franchise, purse: number): void {
@@ -518,14 +516,8 @@ function autoCompleteSquads(state: RoomState, now: number): number {
     let guard = 0;
     while ((state.squads[f.id]?.length ?? 0) < size && guard < 40) {
       guard++;
-      const needs = squadNeeds(state, f.id);
-      const fixedMissing = (['WK', 'AR', 'BOWL', 'BAT'] as Role[]).filter((r) => (needs.fixed[r] ?? 0) > 0);
-      let role: Role | null = fixedMissing.length > 0 ? fixedMissing[0] : null;
-      if (role === null && needs.flexLeft <= 0) break; // should not happen
-      if (role === null) {
-        // For a flexible slot, prefer the role that helps team balance: all-rounder, then best available.
-        role = null;
-      }
+      // No role restriction: fill the squad with any available player.
+      const role: Role | null = null;
 
       const candidates = availableForTeam(state, f.id, role);
       let chosen: Player | null = candidates.length > 0 ? candidates[Math.floor(pickRng() * candidates.length)] : null;
@@ -590,7 +582,7 @@ function buildRoundTwoQueue(state: RoomState): string[] {
     const p = state.roster.find((x) => x.id === id);
     if (!p) continue;
     const someoneCanBid = state.franchises.some((f) => {
-      if (!canFitRole(state, f.id, p.primaryRole).ok) return false;
+      if ((state.squads[f.id]?.length ?? 0) >= squadSize(state.settings.format)) return false;
       return p.basePrice <= bidderMaxBid(state, f.id);
     });
     if (someoneCanBid) ids.push(id);
@@ -646,7 +638,7 @@ function finalizeCurrentPlayer(state: RoomState, now: number): void {
     // Re-validate the sale against the authoritative state before taking money.
     const player = state.roster.find((p) => p.id === playerId);
     if (!player) fail('NO_PLAYER', 'Player not found.', 404);
-    if (canFitRole(state, f.id, player.primaryRole).ok === false) fail('ROLE_FULL', 'The leading franchise cannot fit this player.', 409);
+    if (slotsLeft(state, f.id) <= 0) fail('SQUAD_FULL', 'Your squad is already full.', 409);
     if (a.currentBid > f.purseRemaining) fail('INSUFFICIENT_BUDGET', 'The leading franchise cannot afford this bid.', 409);
     purchasePlayerInState(state, f.id, playerId, a.currentBid, 'auction', now);
     const sale = { playerId, franchiseId: f.id, price: a.currentBid, at: now, round: a.round };
@@ -980,15 +972,8 @@ export function applyCommand(
       if (pooled.length !== state.poolIds.length) fail('POOL_DATA', 'The pool contains a missing player. Randomize or update the pool.');
 
       // Pool feasibility check, role by role.
-      const poolCounts: Record<Role, number> = { BAT: 0, BOWL: 0, AR: 0, WK: 0 };
-      for (const p of pooled) poolCounts[p.primaryRole] += 1;
       const shortages: string[] = [];
-      for (const role of ['BAT', 'BOWL', 'AR', 'WK'] as Role[]) {
-        const need = state.settings.composition[role] * teamCount;
-        if (poolCounts[role] < need) {
-          shortages.push(`${poolCounts[role]} ${ROLE_CATEGORY[role].toLowerCase()}${poolCounts[role] === 1 ? '' : 's'} in the pool for ${need} required slots`);
-        }
-      }
+      // Roles are no longer enforced, so only the total number of players matters.
       if (pooled.length < size * teamCount) {
         shortages.push(`${pooled.length} players in the pool for ${size * teamCount} squad places`);
       }

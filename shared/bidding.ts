@@ -162,8 +162,9 @@ export function validateBid(
   if (a.passed.includes(franchiseId)) {
     return { ok: false, code: 'PASSED', message: 'You passed on this player. You cannot bid again this round.' };
   }
-  const fit = canFitRole(state, franchiseId, player.primaryRole);
-  if (!fit.ok) return fit;
+  if (slotsLeft(state, franchiseId) <= 0) {
+    return { ok: false, code: 'SQUAD_FULL', message: 'Your squad is already full.' };
+  }
   const required = requiredBid(state, player);
   if (amount !== required) {
     return { ok: false, code: 'BID_AMOUNT', message: `The next valid bid is ${(required / 100).toFixed(2)} Cr.` };

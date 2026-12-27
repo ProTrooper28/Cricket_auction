@@ -18,7 +18,7 @@ import {
   squadNeeds,
   slotsLeft,
 } from '../shared/bidding';
-import { MIN_BASE_PRICE, money, oversFromBalls } from '../shared/format';
+import { MIN_BASE_PRICE, money, oversFromBalls, squadSize } from '../shared/format';
 import {
   computeStandings,
   generateLeagueFixtures,
@@ -529,7 +529,7 @@ describe('auction commands', () => {
 });
 
 function squadsNeedsValid(state: RoomState, franchiseId: string): boolean {
-  return squadNeeds(state, franchiseId).totalLeft === 0;
+  return (state.squads[franchiseId] ?? []).length === squadSize(state.settings.format);
 }
 
 function completeSquadsForState(state: RoomState): RoomState {
