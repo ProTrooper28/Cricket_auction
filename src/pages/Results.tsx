@@ -276,6 +276,83 @@ export default function Results() {
     return <FullPageLoader title={state.status === 'lobby' ? 'Returning to the lobby…' : 'The auction is still live…'} />;
   }
 
+  // After the auction, keep this page focused on captain/vice-captain choice and starting the season.
+  if (state.status === 'auction_complete') {
+    const squadSize = state.settings.format === '5v5' ? 5 : 11;
+    return (
+      <div className="min-h-screen">
+        <AppHeader backTo="/" backLabel="Home" />
+        <PageContainer>
+          <div className="mb-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="eyebrow">Auction complete</span>
+              <ConnectionPill status={connection} />
+              <span className="chip chip-slate font-mono tracking-[0.16em]">ROOM {state.code}</span>
+            </div>
+            <h1 className="display mt-2 text-5xl text-white sm:text-6xl">SQUADS ARE BUILT</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
+              Choose your captain and vice-captain, then wait for the host to pick the pitch and start the season.
+            </p>
+          </div>
+
+          <div className="mb-5 grid gap-3 md:grid-cols-2">
+            {state.franchises.map((franchise) => {
+              const squadPlayers = (state.squads[franchise.id] ?? [])
+                .map((p) => state.roster.find((r) => r.id === p.playerId))
+                .filter((p): p is NonNullable<typeof p> => !!p);
+              const mine = franchise.userId === user?.id;
+              return (
+                <div key={franchise.id} className={`rounded-2xl border p-4 ${mine ? 'border-pitch-400/50 bg-pitch-400/[0.05]' : 'border-white/[0.08] bg-white/[0.025]'}`}>
+                  <div className="mb-3 flex items-center gap-2">
+                    <TeamColourDot color={franchise.color} />
+                    <p className="text-sm font-extrabold text-white">{franchise.name}</p>
+                    <span className="text-[11px] text-slate-400">{franchise.ownerName}</span>
+                    {mine && <span className="chip chip-green !px-1.5 !py-0.5 !text-[8px]">Your franchise</span>}
+                  </div>
+                  <p className="mb-2 text-[11px] text-slate-400">{squadPlayers.length}/{squadSize} players</p>
+                  {mine ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="mb-1 block text-[9px] font-bold uppercase tracking-[0.14em] text-gold-300">Captain</span>
+                        <select className="field !py-1.5 text-xs" value={franchise.captainId ?? ''} disabled={leaderPending} onChange={(e) => void setLeadership({ captainId: e.target.value || null })}>
+                          <option value="">Choose captain</option>
+                          {squadPlayers.map((player) => (
+                            <option key={player.id} value={player.id} disabled={player.id === franchise.viceCaptainId}>
+                              {player.name} · {player.overall} OVR
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[9px] font-bold uppercase tracking-[0.14em] text-slate-300">Vice-captain</span>
+                        <select className="field !py-1.5 text-xs" value={franchise.viceCaptainId ?? ''} disabled={leaderPending} onChange={(e) => void setLeadership({ viceCaptainId: e.target.value || null })}>
+                          <option value="">Choose vice-captain</option>
+                          {squadPlayers.map((player) => (
+                            <option key={player.id} value={player.id} disabled={player.id === franchise.captainId}>
+                              {player.name} · {player.overall} OVR
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-300">
+                      <span className="font-bold text-gold-300">C</span> {squadPlayers.find((p) => p.id === franchise.captainId)?.name ?? 'Not chosen'}
+                      <span className="mx-1.5 text-slate-600">·</span>
+                      <span className="font-bold text-slate-300">VC</span> {squadPlayers.find((p) => p.id === franchise.viceCaptainId)?.name ?? 'Not chosen'}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <TournamentSetup state={state} onStarted={(code) => navigate(`/tournament/${code}`)} />
+        </PageContainer>
+      </div>
+    );
+  }
+
   const auction = state.auction;
   const size = squadSize(state.settings.format);
   const pickCount = rows.reduce((s, r) => s + r.players.length, 0);
