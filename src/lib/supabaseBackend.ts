@@ -146,7 +146,7 @@ export class SupabaseBackend implements GameBackend {
     // Polling fallback keeps reconnecting clients in sync even if Realtime is blocked.
     const poll = window.setInterval(() => {
       if (!closed) onHint();
-    }, 5000);
+    }, 2000);
     return () => {
       closed = true;
       window.clearInterval(poll);

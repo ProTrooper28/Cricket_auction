@@ -184,7 +184,7 @@ export class LocalBackend implements GameBackend {
     connect();
     const poll = window.setInterval(() => {
       if (!closed) onHint();
-    }, 4000);
+    }, 2000);
 
     return () => {
       closed = true;
