@@ -56,10 +56,14 @@ export class LocalBackend implements GameBackend {
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     let res: Response;
     const sentAt = Date.now();
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
     try {
-      res = await fetch(path, init);
+      res = await fetch(path, { ...init, signal: controller.signal });
     } catch {
       throw new ApiClientError('NETWORK', 'Cannot reach the game server. Check that the server is running and try again.');
+    } finally {
+      window.clearTimeout(timeout);
     }
     const payload = (await res.json().catch(() => null)) as
       | (T & { serverNow?: number; error?: { code?: string; message?: string }; state?: RoomState })

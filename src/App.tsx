@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { MotionConfig, motion, useReducedMotion } from 'framer-motion';
 import { Compass, Home } from 'lucide-react';
 import { useAppStore } from './store/appStore';
 import { Toaster } from './components/Toaster';
@@ -135,10 +135,12 @@ export default function App() {
   }, [init]);
 
   return (
-    <BrowserRouter>
-      <ScrollToTop />
-      {ready ? <AnimatedRoutes /> : <BootScreen error={error} onRetry={() => void init()} />}
-      <Toaster />
-    </BrowserRouter>
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <ScrollToTop />
+        {ready ? <AnimatedRoutes /> : <BootScreen error={error} onRetry={() => void init()} />}
+        <Toaster />
+      </BrowserRouter>
+    </MotionConfig>
   );
 }

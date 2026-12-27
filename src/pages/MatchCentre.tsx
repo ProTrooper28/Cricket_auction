@@ -237,26 +237,26 @@ function StickFigure({ x, y, color, keeper = false, scale = 0.85 }: { x: number;
 }
 
 /** Tiny running batter used while the ball goes into the gap for 1-3 runs. */
-function RunningFigure({ color, legMs, label }: { color: string; legMs: number; label: string }) {
+function RunningFigure({ color, legMs, label, moving }: { color: string; legMs: number; label: string; moving: boolean }) {
   const dur = `${Math.max(0.12, legMs).toFixed(3)}s`;
   return (
     <motion.g animate={{ y: [0, -1.6, 0] }} transition={{ duration: Math.max(0.16, legMs * 1.5), repeat: Infinity, ease: 'easeInOut' }}>
       <ellipse cx="0" cy="0.6" rx="4" ry="1.2" fill="rgba(0,0,0,.35)" />
       <g transform="translate(0 -6.6)">
-        <line x1="0" y1="0" x2="-1" y2="6.6" stroke="#e2e8f0" strokeWidth="1.7" strokeLinecap="round">
-          <animateTransform attributeName="transform" type="rotate" values="26 0 0;-28 0 0;26 0 0" dur={dur} repeatCount="indefinite" />
+        <line x1="0" y1="0" x2="-1" y2="6.6" stroke="#e2e8f0" strokeWidth="1.7" strokeLinecap="round" transform={moving ? undefined : 'rotate(18)'}>
+          {moving && <animateTransform attributeName="transform" type="rotate" values="26 0 0;-28 0 0;26 0 0" dur={dur} repeatCount="indefinite" />}
         </line>
-        <line x1="0" y1="0" x2="1" y2="6.6" stroke="#cbd5e1" strokeWidth="1.7" strokeLinecap="round">
-          <animateTransform attributeName="transform" type="rotate" values="-28 0 0;26 0 0;-28 0 0" dur={dur} repeatCount="indefinite" />
+        <line x1="0" y1="0" x2="1" y2="6.6" stroke="#cbd5e1" strokeWidth="1.7" strokeLinecap="round" transform={moving ? undefined : 'rotate(-18)'}>
+          {moving && <animateTransform attributeName="transform" type="rotate" values="-28 0 0;26 0 0;-28 0 0" dur={dur} repeatCount="indefinite" />}
         </line>
       </g>
       <line x1="0" y1="-12.6" x2="0" y2="-6.6" stroke={color} strokeWidth="3.4" strokeLinecap="round" />
       <g transform="translate(0 -11)">
         <line x1="0" y1="0" x2="3.2" y2="3.2" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round">
-          <animateTransform attributeName="transform" type="rotate" values="-34 0 0;30 0 0;-34 0 0" dur={dur} repeatCount="indefinite" />
+          {moving && <animateTransform attributeName="transform" type="rotate" values="-34 0 0;30 0 0;-34 0 0" dur={dur} repeatCount="indefinite" />}
         </line>
         <line x1="0" y1="0" x2="-3.2" y2="3.2" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round">
-          <animateTransform attributeName="transform" type="rotate" values="30 0 0;-34 0 0;30 0 0" dur={dur} repeatCount="indefinite" />
+          {moving && <animateTransform attributeName="transform" type="rotate" values="30 0 0;-34 0 0;30 0 0" dur={dur} repeatCount="indefinite" />}
         </line>
       </g>
       <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
@@ -1310,7 +1310,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                         animate={{ x: strikerRun.xs, y: strikerRun.ys }}
                         transition={{ duration: runDuration, times: runTimes(strikerRun.xs.length), ease: 'easeInOut' }}
                       >
-                        <RunningFigure color={battColor} legMs={Math.max(0.1, (runDuration / runningRuns) * 0.55)} label={shortLabel(strikerName)} />
+                        <RunningFigure color={battColor} moving={playing} legMs={Math.max(0.1, (runDuration / runningRuns) * 0.55)} label={shortLabel(strikerName)} />
                       </motion.g>
                       <motion.g
                         key={`run-nonstriker-${lastStep.key}`}
@@ -1318,7 +1318,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                         animate={{ x: nonStrikerRun.xs, y: nonStrikerRun.ys }}
                         transition={{ duration: runDuration, times: runTimes(nonStrikerRun.xs.length), ease: 'easeInOut' }}
                       >
-                        <RunningFigure color={battColor} legMs={Math.max(0.1, (runDuration / runningRuns) * 0.55)} label={shortLabel(nonStrikerName)} />
+                        <RunningFigure color={battColor} moving={playing} legMs={Math.max(0.1, (runDuration / runningRuns) * 0.55)} label={shortLabel(nonStrikerName)} />
                       </motion.g>
                     </>
                   )}

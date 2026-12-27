@@ -507,6 +507,12 @@ export default function Auction() {
       </header>
 
       <main className="relative z-10 mx-auto w-full max-w-4xl space-y-2.5 px-3 py-3 sm:px-4">
+        {connection !== 'live' && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100" role="status">
+            <AlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-300" />
+            <span>Connection is catching up. Other owners&apos; bids may take a second to show, and a late bid is rejected safely and resynced.</span>
+          </div>
+        )}
         {player ? (
           <>
             {/* Player summary */}
@@ -539,32 +545,24 @@ export default function Auction() {
                   <p className="text-xs text-slate-400">
                     {a.currentBid > 0 ? 'Current highest bid' : a.phase === 'bidding' ? 'Opening price' : 'Final price'}
                   </p>
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.p
-                      key={`${a.nonce}:${a.currentBid > 0 ? a.currentBid : `base-${player.id}`}`}
-                      initial={{ opacity: 0, y: 10, scale: 1.05 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -8, position: 'absolute' }}
-                      transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                      className="mt-1 text-3xl font-bold leading-none tabular-nums text-white sm:text-4xl"
-                      aria-live="polite"
-                    >
-                      {money(a.currentBid > 0 ? a.currentBid : player.basePrice)}
-                    </motion.p>
-                  </AnimatePresence>
+                  <motion.p
+                    key={`${a.nonce}:${a.currentBid > 0 ? a.currentBid : `base-${player.id}`}`}
+                    initial={{ opacity: 0.45, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.14, ease: 'easeOut' }}
+                    className="mt-1 text-3xl font-bold leading-none tabular-nums text-white sm:text-4xl"
+                    aria-live="polite"
+                  >
+                    {money(a.currentBid > 0 ? a.currentBid : player.basePrice)}
+                  </motion.p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {leader ? (
-                      <motion.span
-                        key={leader.id + a.nonce}
-                        initial={{ scale: 1.06 }}
-                        animate={{ scale: 1 }}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold text-slate-200"
-                      >
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold text-slate-200 transition-colors duration-100">
                         <span className="text-slate-400">Leading</span>
                         <TeamColourDot color={leader.color} />
                         {leader.shortName}
                         {leader.userId === user?.id && <span className="text-[10px] font-bold text-emerald-300">YOU</span>}
-                      </motion.span>
+                      </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400">
                         <Hand size={11} /> No bids yet
@@ -624,7 +622,7 @@ export default function Auction() {
                   onClick={placeBid}
                   disabled={!canBid || bidPending || !!hostPending}
                   whileTap={canBid ? { scale: 0.985 } : undefined}
-                  className={`inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 disabled:cursor-not-allowed disabled:opacity-50 ${canBid ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'border border-white/10 bg-white/[0.04] text-slate-300'}`}
+                  className={`inline-flex min-h-[50px] w-full touch-manipulation select-none items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 disabled:cursor-not-allowed disabled:opacity-50 ${canBid ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'border border-white/10 bg-white/[0.04] text-slate-300'}`}
                   title={!canBid && statusMessage ? statusMessage : canBid ? `Place the next valid bid of ${money(bidAmount)}` : undefined}
                 >
                   {bidPending ? <Spinner className="h-5 w-5 text-ink-950" /> : canBid ? <Gavel size={18} /> : <Ban size={16} />}
@@ -633,7 +631,7 @@ export default function Auction() {
                 <button
                   onClick={passBid}
                   disabled={!canPass || !!hostPending || bidPending}
-                  className={`inline-flex min-h-[50px] items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[110px] ${passArmed ? 'border-red-400/40 bg-red-500/15 text-red-200' : 'border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'}`}
+                  className={`inline-flex min-h-[50px] touch-manipulation select-none items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[110px] ${passArmed ? 'border-red-400/40 bg-red-500/15 text-red-200' : 'border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'}`}
                   title={!canPass ? passDisabledReason || (passed ? 'You passed on this player this round.' : leading ? 'You hold the highest bid and cannot pass.' : 'Passing is not available now.') : 'Pass on this player. Passing is final for this round.'}
                 >
                   {hostPending === 'pass' ? <Spinner className="h-4 w-4" /> : <Hand size={16} />}

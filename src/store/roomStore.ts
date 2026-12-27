@@ -22,8 +22,17 @@ interface RoomStore {
 let subscribedCode: string | null = null;
 let unsubscribe: (() => void) | null = null;
 let refreshTimer: number | null = null;
+let retryTimer: number | null = null;
+let visibilityHandler: (() => void) | null = null;
 let inFlight = false;
 let queuedRefresh = false;
+
+function clearRetryTimer() {
+  if (retryTimer !== null) {
+    window.clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+}
 
 function cleanupSubscription() {
   unsubscribe?.();
@@ -33,16 +42,30 @@ function cleanupSubscription() {
     window.clearTimeout(refreshTimer);
     refreshTimer = null;
   }
+  clearRetryTimer();
+  queuedRefresh = false;
+  if (visibilityHandler && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', visibilityHandler);
+    visibilityHandler = null;
+  }
 }
 
 export const useRoomStore = create<RoomStore>((set, get) => {
   const applyState = (incoming: RoomState, force = false) => {
     if (incoming.code !== get().code) return;
     const current = get().state;
-    // A version number identifies one exact snapshot. Skip equal versions too,
-    // so polling and duplicate live hints do not re-render the whole page.
-    if (!force && current && incoming.code === current.code && incoming.version <= current.version) return;
-    set({ state: incoming, loading: false, error: null, errorCode: null });
+    if (current && incoming.code === current.code) {
+      // Never let a slow response or a rejected command's snapshot roll the room backwards.
+      if (incoming.version < current.version) return;
+      // A version number identifies one exact snapshot. Skip equal versions too,
+      // so polling and duplicate live hints do not re-render the whole page.
+      if (!force && incoming.version === current.version) {
+        if (get().connection !== 'live') set({ connection: 'live' });
+        return;
+      }
+    }
+    clearRetryTimer();
+    set({ state: incoming, loading: false, error: null, errorCode: null, connection: 'live' });
   };
 
   const scheduleRefresh = (code: string) => {
@@ -53,7 +76,7 @@ export const useRoomStore = create<RoomStore>((set, get) => {
     refreshTimer = window.setTimeout(() => {
       refreshTimer = null;
       void get().refresh(code);
-    }, 120);
+    }, 100);
   };
 
   const refresh = async (codeArg?: string) => {
@@ -69,10 +92,21 @@ export const useRoomStore = create<RoomStore>((set, get) => {
       applyState(incoming);
     } catch (e) {
       if (get().code !== code) return;
-      if (e instanceof ApiClientError) {
-        set({ loading: false, error: e.message, errorCode: e.code });
+      const apiError = e instanceof ApiClientError ? e : null;
+      if (apiError) {
+        set({ loading: false, error: apiError.message, errorCode: apiError.code });
       } else {
         set({ loading: false, error: errorMessage(e), errorCode: 'UNKNOWN' });
+      }
+      const fatal = apiError && (apiError.status === 403 || apiError.status === 404);
+      if (!fatal) {
+        if (get().connection === 'live' || get().connection === 'connecting') set({ connection: 'reconnecting' });
+        // Keep trying in the background so a brief network drop does not freeze the room.
+        clearRetryTimer();
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          if (get().code === code) void get().refresh(code);
+        }, 2000);
       }
     } finally {
       inFlight = false;
@@ -112,6 +146,15 @@ export const useRoomStore = create<RoomStore>((set, get) => {
           },
         );
       }
+      if (!visibilityHandler && typeof document !== 'undefined') {
+        visibilityHandler = () => {
+          if (document.visibilityState !== 'visible') return;
+          const active = get().code;
+          // A background tab may have missed live hints; sync at once when the player returns.
+          if (active) void get().refresh(active);
+        };
+        document.addEventListener('visibilitychange', visibilityHandler);
+      }
       void get().refresh(code);
     },
 
@@ -132,9 +175,12 @@ export const useRoomStore = create<RoomStore>((set, get) => {
         return incoming;
       } catch (e) {
         if (e instanceof ApiClientError) {
+          // Use the fresh authoritative snapshot from the server, but never roll back a newer one.
           if (e.state && get().code === code) applyState(e.state, true);
+          if (get().code === code) scheduleRefresh(code);
           throw e;
         }
+        if (get().code === code) scheduleRefresh(code);
         throw new ApiClientError('UNKNOWN', errorMessage(e));
       }
     },

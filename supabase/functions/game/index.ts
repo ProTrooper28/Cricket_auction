@@ -795,7 +795,7 @@ async function handleCommand(user: SessionUser, codeRaw: unknown, command: Comma
   }
   const now = Date.now();
 
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     let row = await loadRoom(code);
     if (!row) return fail(404, 'ROOM_NOT_FOUND', 'No room exists with that code.');
     row = await resolveExpired(row);
