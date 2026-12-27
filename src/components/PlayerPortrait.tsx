@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { Role } from '../../shared/types';
+import { COLORS, type Role, type TeamColorKey } from '../../shared/types';
 
 const SKINS = ['#b9794f', '#8b5a3c', '#d39a6a', '#6f452c', '#c68a5e', '#9b6844', '#e0ad7e', '#7a4d33'];
 const SKIN_LIGHT = ['#d9a077', '#a97552', '#efbf92', '#8e6042', '#e3ad84', '#b98560', '#f5caa0', '#96674a'];
@@ -21,9 +21,12 @@ const KITS: [string, string][] = [
  */
 export function PlayerPortrait({
   player,
+  teamColor,
   className = '',
 }: {
   player: { portrait?: number; primaryRole: Role; name: string };
+  /** When the player belongs to a franchise, the jersey uses that franchise's colour. */
+  teamColor?: TeamColorKey;
   className?: string;
 }) {
   const raw = useId().replace(/:/g, '');
@@ -33,7 +36,9 @@ export function PlayerPortrait({
   const skin = SKINS[v];
   const skinLight = SKIN_LIGHT[v];
   const hair = HAIRS[(v + 3) % 8];
-  const [kit, trim] = KITS[v];
+  const team = teamColor ? COLORS[teamColor] : null;
+  const [kit, trim] = team ? [team.from, team.text] : KITS[v];
+  const kitDeep = team ? team.to : '#050d16';
   const role = player.primaryRole;
   const isKeeper = role === 'WK';
   const isBatter = role === 'BAT' || role === 'WK';
@@ -54,13 +59,13 @@ export function PlayerPortrait({
       <defs>
         <radialGradient id={id('bg')} cx="50%" cy="32%" r="80%">
           <stop offset="0" stopColor={kit} stopOpacity="0.62" />
-          <stop offset="0.55" stopColor="#0b2038" />
+          <stop offset="0.55" stopColor={team ? kitDeep : '#0b2038'} />
           <stop offset="1" stopColor="#040b14" />
         </radialGradient>
         <linearGradient id={id('jersey')} x1="0" y1="0" x2="0.8" y2="1">
           <stop offset="0" stopColor={kit} />
           <stop offset="0.65" stopColor={kit} />
-          <stop offset="1" stopColor="#050d16" />
+          <stop offset="1" stopColor={kitDeep} />
         </linearGradient>
         <linearGradient id={id('skin')} x1="0.2" y1="0" x2="0.8" y2="1">
           <stop offset="0" stopColor={skinLight} />

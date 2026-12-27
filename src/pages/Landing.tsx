@@ -99,7 +99,7 @@ function HeroAuctionPreview() {
         </div>
         <div className="relative grid grid-cols-[140px_1fr] gap-3 p-4 sm:grid-cols-[165px_1fr]">
           <div className="relative h-[180px] overflow-hidden rounded-xl border border-white/10 sm:h-[212px]">
-            <PlayerPortrait player={demo} className="h-full w-full" />
+            <PlayerPortrait player={demo} teamColor="green" className="h-full w-full" />
             <div className="absolute left-2 top-2 rounded-lg bg-ink-950/80 px-2 py-1 font-mono text-[11px] font-bold text-gold-300 backdrop-blur">
               {demo.overall} OVR
             </div>

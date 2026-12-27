@@ -513,7 +513,7 @@ export default function Auction() {
             <div className="rounded-xl border border-white/10 bg-ink-900/60 p-3">
               <div className="flex items-center gap-3">
                 <div className="h-20 w-[70px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-ink-950 sm:h-24 sm:w-[84px]">
-                  <PlayerPortrait player={player} className="h-full w-full" />
+                  <PlayerPortrait player={player} teamColor={leader?.color} className="h-full w-full" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -764,7 +764,7 @@ export default function Auction() {
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16 }} className="mt-2">
                 <div className="mx-auto flex max-w-md items-center justify-center gap-3">
                   <div className="h-16 w-14 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-ink-950">
-                    <PlayerPortrait player={soldPlayer} className="h-full w-full" />
+                    <PlayerPortrait player={soldPlayer} teamColor={soldFranchise.color} className="h-full w-full" />
                   </div>
                   <div className="min-w-0 text-left">
                     <p className="truncate text-lg font-extrabold leading-tight text-white sm:text-xl">{soldPlayer.name}</p>

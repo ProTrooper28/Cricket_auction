@@ -148,7 +148,7 @@ function SquadInspector({ state, row, open, onClose }: { state: RoomState; row: 
               className="flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-2.5"
             >
               <div className="h-[58px] w-[48px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-ink-950">
-                <PlayerPortrait player={player} className="h-full w-full" />
+                <PlayerPortrait player={player} teamColor={row.color} className="h-full w-full" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -618,7 +618,7 @@ export default function Results() {
                       {row.players.slice(0, 3).map(({ player }) => (
                         <span key={player.id} className="flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] py-0.5 pl-0.5 pr-2 text-[10px] text-slate-300">
                           <span className="h-6 w-5 overflow-hidden rounded-md bg-ink-950">
-                            <PlayerPortrait player={player} className="h-full w-full" />
+                            <PlayerPortrait player={player} teamColor={row.color} className="h-full w-full" />
                           </span>
                           <span className="max-w-[86px] truncate font-semibold">{player.name.split(' ').slice(-1)[0]}</span>
                         </span>
