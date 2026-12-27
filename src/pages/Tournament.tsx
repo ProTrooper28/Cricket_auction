@@ -95,6 +95,22 @@ export default function Tournament() {
   const [newPitch, setNewPitch] = useState<Pitch>('balanced');
   const [newPlayoffs, setNewPlayoffs] = useState<2 | 4>(4);
   const trophySeason = useRef<number | null>(null);
+  const seenFixtures = useRef<Set<string>>(new Set());
+  const seenInitialized = useRef(false);
+  useEffect(() => {
+    if (!state?.tournament) return;
+    const completed = state.tournament.fixtures.filter((f) => f.status === 'completed');
+    if (!seenInitialized.current) {
+      completed.forEach((f) => seenFixtures.current.add(f.id));
+      seenInitialized.current = true;
+      return;
+    }
+    const unseen = completed.filter((f) => !seenFixtures.current.has(f.id));
+    if (unseen.length === 0) return;
+    unseen.forEach((f) => seenFixtures.current.add(f.id));
+    const target = unseen[unseen.length - 1];
+    navigate(`/match/${state.code}/${target.id}`);
+  }, [state?.version, state?.tournament, state?.code, navigate]);
 
   const upper = code.toUpperCase();
   const t = state?.tournament ?? null;
@@ -287,9 +303,10 @@ export default function Tournament() {
 
   const simulateNextRound = () =>
     run('round', async () => {
-      const next = await execute({ type: 'simulate_round' });
-      const remainingLeague = next.tournament?.fixtures.some((f) => f.stage === 'league' && f.status === 'scheduled');
-      toast.success(remainingLeague ? 'Next league round simulated.' : 'Round simulated. Check the table and bracket.');
+      const next = firstScheduledLeague ?? nextPlayoff;
+      if (!next) return;
+      await execute({ type: 'simulate_fixture', fixtureId: next.id });
+      toast.success(`${next.label}: match simulated. Opening the replay…`);
     });
 
   const simulateLeague = () => run('league', () => execute({ type: 'simulate_league' }), 'Every league match is complete. The playoffs are set.');
@@ -833,23 +850,15 @@ export default function Tournament() {
                       <>
                         <button onClick={simulateNextRound} disabled={!!busy} className="btn btn-gold w-full">
                           {busy === 'round' ? <Spinner className="h-4 w-4 text-ink-950" /> : <FastForward size={16} />}
-                          {busy === 'round' ? 'Simulating…' : `Simulate next round${firstScheduledLeague ? ` (Round ${firstScheduledLeague.roundNo})` : ''}`}
+                          {busy === 'round' ? 'Simulating…' : `Simulate next match${firstScheduledLeague ? ` (Round ${firstScheduledLeague.roundNo})` : ''}`}
                         </button>
-                        <button onClick={simulateLeague} disabled={!!busy} className="btn btn-ghost w-full">
-                          {busy === 'league' ? <Spinner className="h-4 w-4" /> : <Layers size={15} />}
-                          {busy === 'league' ? 'Simulating league…' : `Simulate all ${leaguePending} league match${leaguePending === 1 ? '' : 'es'}`}
-                        </button>
-                        <p className="text-center text-[10px] leading-relaxed text-slate-500">A round simulates every match in that round. Once the league ends, the playoff bracket is created automatically.</p>
+                        <p className="text-center text-[10px] leading-relaxed text-slate-500">One match is simulated at a time so everyone can watch the full replay. Once the league ends, the playoff bracket is created automatically.</p>
                       </>
                     ) : leagueFinished ? (
                       <>
                         <button onClick={simulateNextRound} disabled={!!busy || !nextPlayoff} className="btn btn-gold w-full">
                           {busy === 'round' ? <Spinner className="h-4 w-4 text-ink-950" /> : <FastForward size={16} />}
                           {busy === 'round' ? 'Simulating…' : nextPlayoff ? `Simulate ${nextPlayoff.label.split(' · ')[0]}` : 'No playoff match ready'}
-                        </button>
-                        <button onClick={simulatePlayoffs} disabled={!!busy} className="btn btn-ghost w-full">
-                          {busy === 'playoffs' ? <Spinner className="h-4 w-4" /> : <Trophy size={15} />}
-                          {busy === 'playoffs' ? 'Simulating playoffs…' : 'Simulate remaining playoffs'}
                         </button>
                         <p className="text-center text-[10px] leading-relaxed text-slate-500">
                           {t.playoffTeams === 4 && state.franchises.length >= 4 ? 'Qualifier 1 → Eliminator → Qualifier 2 → Final. Ties in playoffs are settled by Super Overs.' : 'The top two meet in a one-off Final. A tie is settled by a Super Over.'}
