@@ -236,6 +236,42 @@ function StickFigure({ x, y, color, keeper = false, scale = 0.85 }: { x: number;
   );
 }
 
+/** Tiny running batter used while the ball goes into the gap for 1-3 runs. */
+function RunningFigure({ color, legMs, label }: { color: string; legMs: number; label: string }) {
+  const dur = `${Math.max(0.12, legMs).toFixed(3)}s`;
+  return (
+    <motion.g animate={{ y: [0, -1.6, 0] }} transition={{ duration: Math.max(0.16, legMs * 1.5), repeat: Infinity, ease: 'easeInOut' }}>
+      <ellipse cx="0" cy="0.6" rx="4" ry="1.2" fill="rgba(0,0,0,.35)" />
+      <g transform="translate(0 -6.6)">
+        <line x1="0" y1="0" x2="-1" y2="6.6" stroke="#e2e8f0" strokeWidth="1.7" strokeLinecap="round">
+          <animateTransform attributeName="transform" type="rotate" values="26 0 0;-28 0 0;26 0 0" dur={dur} repeatCount="indefinite" />
+        </line>
+        <line x1="0" y1="0" x2="1" y2="6.6" stroke="#cbd5e1" strokeWidth="1.7" strokeLinecap="round">
+          <animateTransform attributeName="transform" type="rotate" values="-28 0 0;26 0 0;-28 0 0" dur={dur} repeatCount="indefinite" />
+        </line>
+      </g>
+      <line x1="0" y1="-12.6" x2="0" y2="-6.6" stroke={color} strokeWidth="3.4" strokeLinecap="round" />
+      <g transform="translate(0 -11)">
+        <line x1="0" y1="0" x2="3.2" y2="3.2" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round">
+          <animateTransform attributeName="transform" type="rotate" values="-34 0 0;30 0 0;-34 0 0" dur={dur} repeatCount="indefinite" />
+        </line>
+        <line x1="0" y1="0" x2="-3.2" y2="3.2" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round">
+          <animateTransform attributeName="transform" type="rotate" values="30 0 0;-34 0 0;30 0 0" dur={dur} repeatCount="indefinite" />
+        </line>
+      </g>
+      <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
+      <path d="M -2.2 -15.4 Q 0 -18.2 2.2 -15.4" fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" />
+      <g transform="translate(-3 -8) rotate(24)">
+        <line x1="0" y1="0" x2="0" y2="3" stroke="#334155" strokeWidth="1.1" strokeLinecap="round" />
+        <rect x="-1.5" y="2.8" width="3" height="6.2" rx="0.8" fill="#e7c98f" stroke="#a9824a" strokeWidth="0.3" />
+      </g>
+      <text x="0" y="-19.5" fontSize="4.6" fontWeight="700" fill="#ffffff" stroke="#07110d" strokeWidth="1.8" paintOrder="stroke" textAnchor="middle" fontFamily="ui-sans-serif, system-ui, sans-serif">
+        {label}
+      </text>
+    </motion.g>
+  );
+}
+
 function ChartTooltip({ active, payload, label, names }: { active?: boolean; payload?: { dataKey?: string | number; value?: number; color?: string }[]; label?: number; names: [string, string] }) {
   if (!active || !payload?.length) return null;
   return (
@@ -854,7 +890,36 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
   const incomingName = wicketHold && incomingBatter ? playerName(incomingBatter) : null;
   const isContact = !!outcomeEvent && !outcomeEvent.isWicket && outcomeEvent.extraType !== 'wide';
   const swing = !!lastStep && isContact;
-  const swingAngles = boundaryRuns > 0 ? [-22, 28, 82, 30, 0] : outcomeEvent && outcomeEvent.runsBat > 0 ? [-18, 22, 62, 18, 0] : [-10, 14, 6, 0];
+  const isSixStep = boundaryRuns === 6;
+  const isFourStep = boundaryRuns === 4;
+  const battersRunning = runningRuns > 0;
+  // Bat starts at rest, lifts for the backlift, swings through the line and finishes high on big shots.
+  const batAngles = isSixStep
+    ? [10, 82, 64, 4, -82, -154, -88, -12]
+    : isFourStep
+      ? [8, 70, 52, 0, -64, -118, -60, -12]
+      : runningRuns > 0
+        ? [4, 44, 30, -6, -48, -80, -36, -12]
+        : [-6, 16, 10, -2, -18, -24, -12, -12];
+  const batTimes = [0, 0.14, 0.3, 0.46, 0.6, 0.74, 0.88, 1];
+  const batAnimDuration = animSec * 1.15 * wicketSlow;
+  const swingTrailPath = isSixStep ? 'M 257 72 Q 278 36 300 64' : isFourStep ? 'M 257 74 Q 280 56 300 82' : runningRuns > 0 ? 'M 257 77 Q 270 70 282 82' : 'M 257 78 Q 266 74 272 80';
+  const swingTrailColor = isSixStep ? '#fcd34d' : isFourStep ? '#7dd3fc' : runningRuns > 0 ? '#a7f3d0' : '#e2e8f0';
+  const runDuration = animSec * 1.05;
+  const runTimes = (count: number) => (count <= 1 ? [0, 1] : Array.from({ length: count }, (_, i) => i / (count - 1)));
+  const buildRunTrack = (start: [number, number], other: [number, number], laneX: number): { xs: number[]; ys: number[] } => {
+    const xs = [start[0]];
+    const ys = [start[1]];
+    for (let k = 0; k < runningRuns; k++) {
+      const from = k % 2 === 0 ? start : other;
+      const to = k % 2 === 0 ? other : start;
+      xs.push(laneX, to[0]);
+      ys.push((from[1] + to[1]) / 2 + (from[1] < to[1] ? 3 : -3), to[1]);
+    }
+    return { xs, ys };
+  };
+  const strikerRun = runningRuns > 0 ? buildRunTrack([253, 84], [226, 128], 268) : null;
+  const nonStrikerRun = runningRuns > 0 ? buildRunTrack([226, 128], [253, 84], 212) : null;
   const highlightTone =
     highlight?.type === 'wicket'
       ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
@@ -1073,7 +1138,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                   )}
 
                   {/* Non-striker with bat */}
-                  <g transform="translate(226 128)" opacity={wicketHold && incomingBatter && incomingBatter === nonStrikerId ? 0 : 1}>
+                  <g transform="translate(226 128)" opacity={battersRunning || (wicketHold && incomingBatter && incomingBatter === nonStrikerId) ? 0 : 1}>
                     <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
                     <line x1="-1" y1="-6.8" x2="-3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
                     <line x1="1" y1="-6.8" x2="3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
@@ -1086,28 +1151,40 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     </g>
                   </g>
 
-                  {/* Striker with bat: swings on contact */}
-                  <g transform="translate(253 84)" opacity={wicketHold && incomingBatter && incomingBatter === strikerId ? 0 : 1}>
-                    <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
-                    <line x1="-1" y1="-6.8" x2="-3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
-                    <line x1="1" y1="-6.8" x2="3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
-                    <line x1="-1.4" y1="-5.6" x2="-3" y2="-0.8" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" opacity="0.55" />
-                    <line x1="1.4" y1="-5.6" x2="3" y2="-0.8" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" opacity="0.55" />
-                    <line x1="0" y1="-12.6" x2="0" y2="-6.8" stroke={battColor} strokeWidth="3.3" strokeLinecap="round" />
-                    <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
-                    <path d="M -2.2 -15.4 Q 0 -18.2 2.2 -15.4" fill="none" stroke={battColor} strokeWidth="1.5" strokeLinecap="round" />
-                    <g transform="translate(3.2 -10.8)">
-                      <motion.g
-                        key={`swing-${lastStep?.key ?? 0}`}
-                        initial={{ rotate: -12 }}
-                        animate={swing ? { rotate: swingAngles } : { rotate: -12 }}
-                        transition={{ duration: animSec * 1.05, ease: 'easeOut' }}
-                      >
-                        <line x1="-3.2" y1="-1.2" x2="0" y2="0" stroke="#e2e8f0" strokeWidth="1.4" strokeLinecap="round" />
-                        <line x1="0" y1="0" x2="0" y2="3.4" stroke="#334155" strokeWidth="1.2" strokeLinecap="round" />
-                        <rect x="-1.7" y="3.2" width="3.4" height="7" rx="0.9" fill="#e7c98f" stroke="#a9824a" strokeWidth="0.35" />
-                      </motion.g>
-                    </g>
+                  {/* Striker with bat: backlift, downswing, contact and follow-through */}
+                  <g transform="translate(253 84)" opacity={battersRunning || (wicketHold && incomingBatter && incomingBatter === strikerId) ? 0 : 1}>
+                    <motion.g
+                      animate={
+                        swing
+                          ? isSixStep || isFourStep
+                            ? { x: [0, -0.8, 1.2, 2.4, 2.8, 1, 0], y: [0, 0.4, 0.2, -0.8, -1.5, -0.5, 0] }
+                            : { x: [0, -0.5, 0.8, 1.4, 0.6, 0], y: [0, 0.3, 0, -0.3, 0.1, 0] }
+                          : { x: 0, y: 0 }
+                      }
+                      transition={{ duration: batAnimDuration, ease: 'easeOut' }}
+                    >
+                      <ellipse cx="0" cy="0.5" rx="3.8" ry="1.2" fill="rgba(0,0,0,.35)" />
+                      <line x1="-1" y1="-6.8" x2="-3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+                      <motion.line x1="1" y1="-6.8" x2="3" y2="0" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" animate={swing ? { rotate: [0, -14, 10, 0] } : { rotate: 0 }} style={{ transformOrigin: '1px -6.8px' }} transition={{ duration: batAnimDuration, ease: 'easeOut' }} />
+                      <line x1="-1.4" y1="-5.6" x2="-3" y2="-0.8" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" opacity="0.55" />
+                      <line x1="1.4" y1="-5.6" x2="3" y2="-0.8" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" opacity="0.55" />
+                      <line x1="0" y1="-12.6" x2="0" y2="-6.8" stroke={battColor} strokeWidth="3.3" strokeLinecap="round" />
+                      <circle cx="0" cy="-14.8" r="2.2" fill="#f1d0ab" stroke="#0f172a" strokeWidth="0.6" />
+                      <path d="M -2.2 -15.4 Q 0 -18.2 2.2 -15.4" fill="none" stroke={battColor} strokeWidth="1.5" strokeLinecap="round" />
+                      <g transform="translate(3.2 -10.8)">
+                        <motion.g
+                          key={`swing-${lastStep?.key ?? 0}`}
+                          initial={{ rotate: -12 }}
+                          animate={swing ? { rotate: batAngles } : { rotate: -12 }}
+                          transition={{ duration: batAnimDuration, times: batTimes, ease: 'easeInOut' }}
+                        >
+                          <line x1="-3.8" y1="-1.4" x2="0" y2="0" stroke="#e2e8f0" strokeWidth="1.5" strokeLinecap="round" />
+                          <line x1="0" y1="0" x2="0" y2="4" stroke="#334155" strokeWidth="1.4" strokeLinecap="round" />
+                          <rect x="-2.1" y="3.6" width="4.2" height="8.3" rx="1" fill="#e7c98f" stroke="#a9824a" strokeWidth="0.4" />
+                          <line x1="0" y1="4.4" x2="0" y2="11.3" stroke="#f8e7bd" strokeWidth="0.6" opacity="0.8" />
+                        </motion.g>
+                      </g>
+                    </motion.g>
                   </g>
 
                   {/* New batter walks in from the boundary during the wicket pause */}
@@ -1157,25 +1234,68 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                     </g>
                   </motion.g>
 
-                  {/* Runners between the creases for 1-3 runs */}
-                  {lastStep && runningRuns > 0 && (
+                  {/* Batters sprint between the creases for 1-3 runs (1 run swaps ends, 2 runs go there and back) */}
+                  {lastStep && battersRunning && strikerRun && nonStrikerRun && (
                     <>
-                      <motion.circle
-                        key={`run-a-${lastStep.key}`}
-                        initial={{ cx: 245, cy: 82, opacity: 0 }}
-                        animate={{ cx: [245, 232], cy: [82, 122], opacity: [0, 1, 0.9, 0] }}
-                        transition={{ duration: animSec * 0.95, ease: 'easeInOut' }}
-                        r="1.8"
-                        fill="#ffffff"
+                      <motion.g
+                        key={`run-striker-${lastStep.key}`}
+                        initial={{ x: strikerRun.xs[0], y: strikerRun.ys[0] }}
+                        animate={{ x: strikerRun.xs, y: strikerRun.ys }}
+                        transition={{ duration: runDuration, times: runTimes(strikerRun.xs.length), ease: 'easeInOut' }}
+                      >
+                        <RunningFigure color={battColor} legMs={Math.max(0.1, (runDuration / runningRuns) * 0.55)} label={shortLabel(strikerName)} />
+                      </motion.g>
+                      <motion.g
+                        key={`run-nonstriker-${lastStep.key}`}
+                        initial={{ x: nonStrikerRun.xs[0], y: nonStrikerRun.ys[0] }}
+                        animate={{ x: nonStrikerRun.xs, y: nonStrikerRun.ys }}
+                        transition={{ duration: runDuration, times: runTimes(nonStrikerRun.xs.length), ease: 'easeInOut' }}
+                      >
+                        <RunningFigure color={battColor} legMs={Math.max(0.1, (runDuration / runningRuns) * 0.55)} label={shortLabel(nonStrikerName)} />
+                      </motion.g>
+                    </>
+                  )}
+
+                  {/* Bat swing arc and contact burst */}
+                  {swing && lastStep && (
+                    <>
+                      <motion.path
+                        key={`trail-${lastStep.key}`}
+                        d={swingTrailPath}
+                        fill="none"
+                        stroke={swingTrailColor}
+                        strokeWidth={isSixStep || isFourStep ? 2.6 : 1.8}
+                        strokeLinecap="round"
+                        pathLength={1}
+                        strokeDasharray="1"
+                        initial={{ strokeDashoffset: 1, opacity: 0 }}
+                        animate={{ strokeDashoffset: [1, 0, 0], opacity: [0, 0.9, 0] }}
+                        transition={{ duration: batAnimDuration * 0.62, times: [0, 0.55, 1], delay: batAnimDuration * 0.34, ease: 'easeOut' }}
                       />
                       <motion.circle
-                        key={`run-b-${lastStep.key}`}
-                        initial={{ cx: 232, cy: 124, opacity: 0 }}
-                        animate={{ cx: [232, 245], cy: [124, 82], opacity: [0, 1, 0.9, 0] }}
-                        transition={{ duration: animSec * 0.95, ease: 'easeInOut' }}
-                        r="1.8"
-                        fill="#e2e8f0"
+                        key={`impact-${lastStep.key}`}
+                        cx={260}
+                        cy={80}
+                        fill="none"
+                        stroke={swingTrailColor}
+                        strokeWidth={1.5}
+                        initial={{ r: 1.4, opacity: 0 }}
+                        animate={{ r: [1.4, 6.5, 9.5], opacity: [0, 0.95, 0] }}
+                        transition={{ duration: Math.max(0.22, animSec * 0.55), delay: batAnimDuration * 0.5, ease: 'easeOut' }}
                       />
+                      {(isSixStep || isFourStep || runningRuns > 0) &&
+                        [-0.9, -0.45, 0, 0.45, 0.9].map((dy, i) => (
+                          <motion.circle
+                            key={`spark-${lastStep.key}-${i}`}
+                            cx={260}
+                            cy={80}
+                            r={1.25}
+                            fill={swingTrailColor}
+                            initial={{ cx: 260, cy: 80, opacity: 0 }}
+                            animate={{ cx: 265 + (i % 2) * 6, cy: 80 + dy * 10, opacity: [0, 0.9, 0] }}
+                            transition={{ duration: Math.max(0.18, animSec * 0.45), delay: batAnimDuration * 0.5, ease: 'easeOut' }}
+                          />
+                        ))}
                     </>
                   )}
 
@@ -1209,7 +1329,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
 
                   {/* Player labels */}
                   <g fontFamily="ui-sans-serif, system-ui, sans-serif" textAnchor="middle" pointerEvents="none">
-                    {!(wicketHold && incomingBatter === strikerId) && (
+                    {!battersRunning && !(wicketHold && incomingBatter === strikerId) && (
                       <>
                         <text x="253" y="58.5" fontSize="6" fontWeight="700" fill="#ffffff" stroke="#07110d" strokeWidth="2" paintOrder="stroke">
                           {shortLabel(strikerName)} *
@@ -1219,7 +1339,7 @@ function MatchCentreView({ code, fixtureId, state, loading, error, errorCode, co
                         </text>
                       </>
                     )}
-                    {nonStrikerId && !(wicketHold && incomingBatter === nonStrikerId) && (
+                    {nonStrikerId && !battersRunning && !(wicketHold && incomingBatter === nonStrikerId) && (
                       <text x="226" y="104.5" fontSize="5.6" fontWeight="600" fill="#e2e8f0" stroke="#07110d" strokeWidth="2" paintOrder="stroke">
                         {shortLabel(nonStrikerName)}
                       </text>
