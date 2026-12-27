@@ -69,10 +69,11 @@ function cleanName(value: unknown, fallback = 'Guest'): string {
 
 const subscribers = new Map<string, Set<ServerResponse>>();
 
-function broadcast(code: string, version: number, updatedAt: number): void {
+function broadcast(code: string, room: RoomState): void {
   const set = subscribers.get(code);
   if (!set) return;
-  const payload = JSON.stringify({ code, version, updatedAt, at: Date.now() });
+  // Push the full committed snapshot so clients do not need another request.
+  const payload = JSON.stringify({ code, version: room.version, updatedAt: room.updatedAt, state: room, at: Date.now() });
   for (const res of set) {
     try {
       res.write(`event: update\ndata: ${payload}\n\n`);
@@ -87,7 +88,7 @@ function persistChanged(room: RoomState, now = Date.now()): RoomState {
   room.updatedAt = now;
   db.rooms[room.code] = room;
   saveDb();
-  broadcast(room.code, room.version, room.updatedAt);
+  broadcast(room.code, room);
   return room;
 }
 
@@ -285,7 +286,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         'X-Accel-Buffering': 'no',
       });
       res.write(`retry: 1500\n\n`);
-      res.write(`event: hello\ndata: ${JSON.stringify({ version: room.version, updatedAt: room.updatedAt })}\n\n`);
+      res.write(`event: hello\ndata: ${JSON.stringify({ version: room.version, updatedAt: room.updatedAt, state: room })}\n\n`);
       let set = subscribers.get(code);
       if (!set) {
         set = new Set();

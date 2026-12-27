@@ -30,7 +30,7 @@ export interface GameBackend {
   getState(code: string): Promise<RoomState>;
   sendCommand(code: string, command: Command): Promise<RoomState>;
   leaveRoom(code: string): Promise<void>;
-  subscribe(code: string, onHint: () => void, onStatus: (status: ConnectionStatus) => void): () => void;
+  subscribe(code: string, onHint: () => void, onStatus: (status: ConnectionStatus) => void, onState?: (state: RoomState) => void): () => void;
   rememberName?(name: string): void;
   currentUser(): SessionUser | null;
 }

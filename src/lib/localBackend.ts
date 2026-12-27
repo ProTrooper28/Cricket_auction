@@ -138,11 +138,24 @@ export class LocalBackend implements GameBackend {
     });
   }
 
-  subscribe(code: string, onHint: () => void, onStatus: (status: ConnectionStatus) => void): () => void {
+  subscribe(code: string, onHint: () => void, onStatus: (status: ConnectionStatus) => void, onState?: (state: RoomState) => void): () => void {
     const upper = code.toUpperCase();
     let closed = false;
     let source: EventSource | null = null;
     onStatus('connecting');
+
+    const applyPushed = (raw: string) => {
+      try {
+        const data = JSON.parse(raw) as { state?: RoomState; version?: number };
+        if (data?.state && typeof data.state.version === 'number' && onState) {
+          onState(data.state);
+          return;
+        }
+      } catch {
+        // Fall back to a normal refetch if the pushed payload is not usable.
+      }
+      onHint();
+    };
 
     // Server-Sent Events give instant updates; a slow poll is a safety net.
     const connect = () => {
@@ -150,13 +163,15 @@ export class LocalBackend implements GameBackend {
       this.ensureToken().then((token) => {
         if (closed) return;
         source = new EventSource(`/api/rooms/${encodeURIComponent(upper)}/events?token=${encodeURIComponent(token ?? '')}`);
-        source.addEventListener('hello', () => {
-          if (!closed) onStatus('live');
-          onHint();
+        source.addEventListener('hello', (event) => {
+          if (closed) return;
+          onStatus('live');
+          applyPushed((event as MessageEvent).data ?? '');
         });
-        source.addEventListener('update', () => {
-          if (!closed) onStatus('live');
-          onHint();
+        source.addEventListener('update', (event) => {
+          if (closed) return;
+          onStatus('live');
+          applyPushed((event as MessageEvent).data ?? '');
         });
         source.onopen = () => {
           if (!closed) onStatus('live');

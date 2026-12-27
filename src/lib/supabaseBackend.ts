@@ -112,7 +112,7 @@ export class SupabaseBackend implements GameBackend {
     await this.invoke({ action: 'leave_room', code: code.toUpperCase() });
   }
 
-  subscribe(code: string, onHint: () => void, onStatus: (status: ConnectionStatus) => void): () => void {
+  subscribe(code: string, onHint: () => void, onStatus: (status: ConnectionStatus) => void, onState?: (state: RoomState) => void): () => void {
     const upper = code.toUpperCase();
     let closed = false;
     onStatus('connecting');
@@ -121,9 +121,15 @@ export class SupabaseBackend implements GameBackend {
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'auction_rooms', filter: `code=eq.${upper}` },
-        () => {
-          if (!closed) {
-            onStatus('live');
+        (payload) => {
+          if (closed) return;
+          onStatus('live');
+          const next = (payload?.new as { state?: RoomState } | null)?.state;
+          // The committed snapshot travels in the row update, so we can apply it
+          // directly instead of paying for another Edge Function round trip.
+          if (next && typeof next.version === 'number' && onState) {
+            onState(next);
+          } else {
             onHint();
           }
         },

@@ -144,6 +144,10 @@ export const useRoomStore = create<RoomStore>((set, get) => {
           (status) => {
             if (get().code === code) set({ connection: status });
           },
+          (state) => {
+            // Apply the pushed snapshot immediately; version guards prevent stale rollbacks.
+            if (get().code === code) applyState(state);
+          },
         );
       }
       if (!visibilityHandler && typeof document !== 'undefined') {
